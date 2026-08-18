@@ -15,7 +15,7 @@ const translations = {
     navigation: 'Navigation',
     settings: 'Settings',
     theme: 'Theme',
-    transitionSpeed: 'Slide speed',
+    transitionSpeed: 'Visual speed',
     transitionFast: 'Fast',
     transitionNormal: 'Normal',
     transitionSlow: 'Slow',
@@ -352,7 +352,7 @@ function readStoredValue(key, fallback, allowed) {
   return allowed.includes(value) ? value : fallback;
 }
 
-const APP_VERSION = '0.1.12';
+const APP_VERSION = '0.1.17';
 const TRANSITION_SPEED_STEPS = [1.0, 1.5, 2.0, 2.5];
 const DEFAULT_TRANSITION_SPEED = TRANSITION_SPEED_STEPS[TRANSITION_SPEED_STEPS.length - 1];
 
@@ -600,6 +600,13 @@ function formatStepText(step, locale) {
     return '';
   }
   return locale === 'ru' ? step.label : step.label.toLowerCase();
+}
+
+function getAgentPanelTitle(label) {
+  if (!label) {
+    return '';
+  }
+  return /\bAgent$/i.test(label) ? label : `${label} Agent`;
 }
 
 function getArtifactTitle(step, locale) {
@@ -1047,6 +1054,21 @@ function App() {
   }, [transitionSpeed]);
 
   useEffect(() => {
+    if (!drawerOpen) {
+      return undefined;
+    }
+
+    const handleDrawerKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setDrawerOpen(false);
+      }
+    };
+
+    document.addEventListener('keydown', handleDrawerKeyDown);
+    return () => document.removeEventListener('keydown', handleDrawerKeyDown);
+  }, [drawerOpen]);
+
+  useEffect(() => {
     if (!metricsOpen) {
       return undefined;
     }
@@ -1090,6 +1112,11 @@ function App() {
     return () => media.removeEventListener?.('change', update);
   }, []);
 
+  useEffect(() => {
+    const activeNavigationItem = document.querySelector('.nav-top .nav-item[aria-current="step"]');
+    activeNavigationItem?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+  }, [activeTab]);
+
   const iconSrc = theme === 'dark' ? '/ai_pdlc_team_icon.svg' : '/ai_pdlc_icon_light.svg';
   const headerBotIconSrc = '/favicon.svg';
   const statusText = apiStatus === 'ok' ? t.apiConnected : apiStatus === 'error' ? t.apiError : t.checking;
@@ -1126,6 +1153,10 @@ function App() {
   const goPrev = () => goToStepIndex(Math.max(0, activeStepIndex - 1));
   const goNext = () => goToStepIndex(Math.min(workflowSteps.length - 1, activeStepIndex + 1));
   const handleTouchStart = (event) => {
+    if (event.target.closest?.('textarea, input, select, button, a, [contenteditable="true"]')) {
+      touchStartRef.current = null;
+      return;
+    }
     const touch = event.touches[0];
     touchStartRef.current = { x: touch.clientX, y: touch.clientY };
   };
@@ -1136,9 +1167,8 @@ function App() {
     const touch = event.changedTouches[0];
     const dx = touch.clientX - touchStartRef.current.x;
     const dy = touch.clientY - touchStartRef.current.y;
-    const delta = isNarrowScreen ? dy : dx;
-    if (Math.abs(delta) > 56) {
-      if (delta < 0) {
+    if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+      if (dx < 0) {
         goNext();
       } else {
         goPrev();
@@ -1342,7 +1372,7 @@ function App() {
         <div className="stage-card current-stage-card">
           <div className="stage-agent-strip">
             <div className="stage-agent-copy">
-              <strong>{step.label}</strong>
+              <strong>{getAgentPanelTitle(step.label)}</strong>
               <span>{step.caption}</span>
             </div>
           </div>
@@ -1397,7 +1427,7 @@ function App() {
         <div className={`stage-card next-stage-card ${followingArtifact ? 'is-ready' : 'is-awaiting'}`}>
           <div className="stage-agent-strip">
             <div className="stage-agent-copy">
-              <strong>{followingStep ? followingStep.label : slideText.finalTitle}</strong>
+              <strong>{followingStep ? getAgentPanelTitle(followingStep.label) : slideText.finalTitle}</strong>
               <span>{followingStep ? followingStep.caption : slideText.finalDescription}</span>
             </div>
           </div>
@@ -1411,7 +1441,7 @@ function App() {
           ) : (
             <div className="form-group next-draft-input">
               <label htmlFor={`${followingStep?.id || 'final'}-draft`}>
-                {followingStep ? followingStep.label : slideText.finalTitle}
+                {followingStep ? getAgentPanelTitle(followingStep.label) : slideText.finalTitle}
               </label>
               <textarea
                 id={`${followingStep?.id || 'final'}-draft`}
@@ -1524,7 +1554,7 @@ function App() {
       <section className="stage-card stage-panel-card" aria-label={step.label}>
         <div className="stage-agent-strip">
           <div className="stage-agent-copy">
-            <strong>{step.label}</strong>
+            <strong>{getAgentPanelTitle(step.label)}</strong>
           </div>
           {step.id === 'business-idea' ? (
             <div className="panel-context-actions use-case-group">
@@ -1552,7 +1582,53 @@ function App() {
           )}
         </div>
 
-        <div className="stage-panel-body">
+        <div className={`stage-panel-footer ${index === 0 ? 'no-back' : ''} ${index === workflowSteps.length - 1 ? 'no-forward' : ''}`}>
+          <div className="stage-ai-actions" aria-label={locale === 'ru' ? 'Действия ИИ' : 'AI actions'}>
+            <button
+              type="button"
+              className="btn btn-secondary action-with-help flow-analyze"
+              onClick={() => analyzeStep(step, followingStep)}
+              title={actionText.analyze}
+              aria-label={actionText.analyze}
+            >
+              {working ? <span className="btn-spinner" aria-hidden="true" /> : null}
+              <span className="action-label-full">{working ? actionText.analyzing : actionText.analyze}</span>
+              <span className="action-label-mobile" aria-hidden="true">
+                {working ? (locale === 'ru' ? 'Анализ…' : 'Working…') : (locale === 'ru' ? 'Анализ' : 'Analyze')}
+              </span>
+            </button>
+            {followingStep && (
+              <button
+                type="button"
+                className="btn btn-primary action-with-help flow-generate"
+                onClick={() => generateNextForStep(step, followingStep)}
+                title={actionText.generate}
+                aria-label={actionText.generate}
+              >
+                {working ? <span className="btn-spinner" aria-hidden="true" /> : null}
+                <span className="action-label-full">{working ? actionText.generating : actionText.generate}</span>
+                <span className="action-label-mobile" aria-hidden="true">
+                  {working ? (locale === 'ru' ? 'Создание…' : 'Working…') : (locale === 'ru' ? 'Создать' : 'Generate')}
+                </span>
+              </button>
+            )}
+            {!followingStep && <span className="stage-footer-spacer stage-generate-spacer" aria-hidden="true" />}
+          </div>
+          <div className="stage-nav-actions" aria-label={locale === 'ru' ? 'Навигация по этапам' : 'Stage navigation'}>
+            {index > 0 ? (
+              <button type="button" className="btn btn-transition flow-back" onClick={goPrev}>
+                {actionText.back}
+              </button>
+            ) : <span className="stage-footer-spacer stage-back-spacer" aria-hidden="true" />}
+            {index < workflowSteps.length - 1 ? (
+              <button type="button" className="btn btn-transition flow-next" onClick={goNext}>
+                {actionText.next}
+              </button>
+            ) : <span className="stage-footer-spacer stage-next-spacer" aria-hidden="true" />}
+          </div>
+        </div>
+
+        <div className="stage-panel-body" tabIndex="0" aria-label={locale === 'ru' ? 'Поля артефакта' : 'Artifact fields'}>
           <ArtifactPreview
             artifact={displayedArtifact}
             emptyText={inputPlaceholder}
@@ -1569,52 +1645,24 @@ function App() {
           )}
         </div>
 
-        <div className={`stage-panel-footer ${index === 0 ? 'no-back' : ''} ${index === workflowSteps.length - 1 ? 'no-forward' : ''}`}>
-          {index > 0 && (
-            <button type="button" className="btn btn-transition flow-back" onClick={goPrev}>
-              {actionText.back}
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn btn-secondary action-with-help flow-analyze"
-            onClick={() => analyzeStep(step, followingStep)}
-          >
-            {working ? <span className="btn-spinner" aria-hidden="true" /> : null}
-            <span>{working ? actionText.analyzing : actionText.analyze}</span>
-          </button>
-          {followingStep && (
-            <button
-              type="button"
-              className="btn btn-primary action-with-help flow-generate"
-              onClick={() => generateNextForStep(step, followingStep)}
-            >
-              {working ? <span className="btn-spinner" aria-hidden="true" /> : null}
-              <span>{working ? actionText.generating : actionText.generate}</span>
-            </button>
-          )}
-          {index < workflowSteps.length - 1 && (
-            <button
-              type="button"
-              className="btn btn-transition flow-next"
-              onClick={goNext}
-            >
-              {actionText.next}
-            </button>
-          )}
-        </div>
       </section>
     );
   };
 
   return (
-    <div className="app" data-theme={theme}>
+    <div
+      className="app"
+      data-theme={theme}
+      style={{ '--stage-transition': `${transitionSpeed}s`, '--stage-navigation-transition': '320ms' }}
+    >
       <header className="app-header">
         <button
           type="button"
           className={`menu-button ${drawerOpen ? 'active' : ''}`}
           aria-label={t.menu}
-          onClick={() => setDrawerOpen(true)}
+          aria-expanded={drawerOpen}
+          aria-controls="settings-drawer"
+          onClick={() => setDrawerOpen((open) => !open)}
         >
           <span />
           <span />
@@ -1679,7 +1727,13 @@ function App() {
         aria-hidden="true"
       />
 
-      <aside className={`drawer ${drawerOpen ? 'open' : ''}`} aria-label={t.menu}>
+      <aside
+        id="settings-drawer"
+        className={`drawer ${drawerOpen ? 'open' : ''}`}
+        aria-label={t.menu}
+        aria-hidden={!drawerOpen}
+        inert={!drawerOpen ? '' : undefined}
+      >
         <div className="drawer-header">
           <button type="button" className="drawer-close" aria-label={t.close} onClick={() => setDrawerOpen(false)}>
             &times;
@@ -1720,9 +1774,9 @@ function App() {
             />
           </div>
           <div className="drawer-setting-row">
-            <span>{t.transitionSpeed || (locale === 'ru' ? '\u0421\u043a\u043e\u0440\u043e\u0441\u0442\u044c \u0441\u043b\u0430\u0439\u0434\u0430' : 'Slide speed')}</span>
+            <span>{t.transitionSpeed || (locale === 'ru' ? '\u0421\u043a\u043e\u0440\u043e\u0441\u0442\u044c \u044d\u0444\u0444\u0435\u043a\u0442\u043e\u0432' : 'Visual speed')}</span>
             <StepSlider
-              label={t.transitionSpeed || (locale === 'ru' ? '\u0421\u043a\u043e\u0440\u043e\u0441\u0442\u044c \u0441\u043b\u0430\u0439\u0434\u0430' : 'Slide speed')}
+              label={t.transitionSpeed || (locale === 'ru' ? '\u0421\u043a\u043e\u0440\u043e\u0441\u0442\u044c \u044d\u0444\u0444\u0435\u043a\u0442\u043e\u0432' : 'Visual speed')}
               value={transitionSpeed}
               onChange={setTransitionSpeed}
               steps={TRANSITION_SPEED_STEPS}
@@ -1743,7 +1797,6 @@ function App() {
               '--stage-count': workflowSteps.length,
               '--stage-index': activeStepIndex,
               '--stage-visible': isNarrowScreen ? 1 : 2,
-              '--stage-transition': `${transitionSpeed}s`,
             }}
           >
             {workflowSteps.map((step, index) => (

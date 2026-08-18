@@ -32,6 +32,36 @@ describe('App', () => {
     expect(header).toBeTruthy();
   });
 
+  it('toggles the settings drawer from the hamburger and exposes its state', async () => {
+    render(<App />);
+    await screen.findByText('API online');
+
+    const menuButton = screen.getByRole('button', { name: 'Menu' });
+    const drawer = document.getElementById('settings-drawer');
+    expect(menuButton.getAttribute('aria-expanded')).toBe('false');
+    expect(drawer?.getAttribute('aria-hidden')).toBe('true');
+
+    fireEvent.click(menuButton);
+    expect(menuButton.getAttribute('aria-expanded')).toBe('true');
+    expect(drawer?.className).toContain('open');
+
+    fireEvent.click(menuButton);
+    expect(menuButton.getAttribute('aria-expanded')).toBe('false');
+    expect(drawer?.className).not.toContain('open');
+  });
+
+  it('closes the settings drawer with Escape', async () => {
+    render(<App />);
+    await screen.findByText('API online');
+
+    const menuButton = screen.getByRole('button', { name: 'Menu' });
+    fireEvent.click(menuButton);
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(menuButton.getAttribute('aria-expanded')).toBe('false');
+    expect(document.getElementById('settings-drawer')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('generates the next-stage artifact and confirms it into the active tab', async () => {
     render(<App />);
 
@@ -82,5 +112,36 @@ describe('App', () => {
     await waitFor(() => {
       expect(train?.getAttribute('style')).toContain('--stage-index: 0');
     });
+  });
+
+  it('moves stages with a dominant horizontal swipe on phones', async () => {
+    render(<App />);
+    await screen.findByText('API online');
+    const carousel = document.querySelector('.stage-carousel');
+
+    fireEvent.touchStart(carousel, { touches: [{ clientX: 190, clientY: 240 }] });
+    fireEvent.touchEnd(carousel, { changedTouches: [{ clientX: 90, clientY: 250 }] });
+
+    await waitFor(() => {
+      expect(document.querySelector('.stage-train')?.getAttribute('style')).toContain('--stage-index: 1');
+    });
+
+    fireEvent.touchStart(carousel, { touches: [{ clientX: 80, clientY: 240 }] });
+    fireEvent.touchEnd(carousel, { changedTouches: [{ clientX: 170, clientY: 246 }] });
+
+    await waitFor(() => {
+      expect(document.querySelector('.stage-train')?.getAttribute('style')).toContain('--stage-index: 0');
+    });
+  });
+
+  it('preserves the current stage during a vertical swipe', async () => {
+    render(<App />);
+    await screen.findByText('API online');
+    const carousel = document.querySelector('.stage-carousel');
+
+    fireEvent.touchStart(carousel, { touches: [{ clientX: 120, clientY: 100 }] });
+    fireEvent.touchEnd(carousel, { changedTouches: [{ clientX: 130, clientY: 260 }] });
+
+    expect(document.querySelector('.stage-train')?.getAttribute('style')).toContain('--stage-index: 0');
   });
 });
