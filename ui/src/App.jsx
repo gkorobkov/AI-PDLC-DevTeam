@@ -6,7 +6,6 @@ import Navigation from './components/Navigation';
 
 const translations = {
   en: {
-    subtitle: 'AI-Dev Team Platform',
     apiConnected: 'API online',
     apiError: 'API error',
     checking: 'Checking',
@@ -16,6 +15,7 @@ const translations = {
     settings: 'Settings',
     theme: 'Theme',
     transitionSpeed: 'Visual speed',
+    mobileFontSize: 'Phone and tablet font size',
     transitionFast: 'Fast',
     transitionNormal: 'Normal',
     transitionSlow: 'Slow',
@@ -179,7 +179,7 @@ const translations = {
     },
   },
   ru: {
-    subtitle: 'AI-Dev Team Platform',
+    mobileFontSize: '\u0420\u0430\u0437\u043c\u0435\u0440 \u0448\u0440\u0438\u0444\u0442\u0430 \u043d\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u0435 \u0438 \u043f\u043b\u0430\u043d\u0448\u0435\u0442\u0435',
     apiConnected: 'API онлайн',
     apiError: 'Ошибка API',
     checking: 'Проверка',
@@ -352,9 +352,15 @@ function readStoredValue(key, fallback, allowed) {
   return allowed.includes(value) ? value : fallback;
 }
 
-const APP_VERSION = '0.1.17';
+const APP_VERSION = '0.1.22';
 const TRANSITION_SPEED_STEPS = [1.0, 1.5, 2.0, 2.5];
 const DEFAULT_TRANSITION_SPEED = TRANSITION_SPEED_STEPS[TRANSITION_SPEED_STEPS.length - 1];
+const MOBILE_FONT_SCALE_STEPS = [100, 105, 110, 115, 120, 125, 130, 135, 140, 145, 150];
+const DEFAULT_MOBILE_FONT_SCALE = 100;
+const VALIDATION_PULSE_PHASE_SECONDS = 2;
+const VALIDATION_PULSE_REPETITIONS = 3;
+const VALIDATION_PULSE_CYCLE_SECONDS = VALIDATION_PULSE_PHASE_SECONDS * 2;
+const VALIDATION_PULSE_TOTAL_MS = VALIDATION_PULSE_CYCLE_SECONDS * VALIDATION_PULSE_REPETITIONS * 1000;
 
 function getClosestTransitionSpeed(steps, value) {
   return steps.reduce((closest, step) => (
@@ -367,6 +373,11 @@ function readStoredTransitionSpeed() {
   return TRANSITION_SPEED_STEPS.includes(stored)
     ? stored
     : getClosestTransitionSpeed(TRANSITION_SPEED_STEPS, DEFAULT_TRANSITION_SPEED);
+}
+
+function readStoredMobileFontScale() {
+  const stored = Number(window.localStorage.getItem('ai-pdlc-mobile-font-scale'));
+  return MOBILE_FONT_SCALE_STEPS.includes(stored) ? stored : DEFAULT_MOBILE_FONT_SCALE;
 }
 
 function SegmentedControl({ label, options, value, onChange }) {
@@ -387,9 +398,9 @@ function SegmentedControl({ label, options, value, onChange }) {
   );
 }
 
-function StepSlider({ label, value, onChange, steps }) {
+function StepSlider({ id, label, value, onChange, steps, formatValue, ariaValueText }) {
   const currentIndex = Math.max(0, steps.findIndex((step) => step === value));
-  const displayValue = value.toFixed(1);
+  const displayValue = formatValue(value);
 
   return (
     <div
@@ -397,11 +408,11 @@ function StepSlider({ label, value, onChange, steps }) {
       aria-label={label}
       style={{ '--slider-position': currentIndex / (steps.length - 1) }}
     >
-      <output className="step-slider-value" htmlFor="transition-speed">
-        {displayValue}s
+      <output className="step-slider-value" htmlFor={id}>
+        {displayValue}
       </output>
       <input
-        id="transition-speed"
+        id={id}
         type="range"
         min="0"
         max={steps.length - 1}
@@ -409,7 +420,7 @@ function StepSlider({ label, value, onChange, steps }) {
         value={currentIndex}
         onChange={(event) => onChange(steps[Number(event.target.value)])}
         aria-label={label}
-        aria-valuetext={`${displayValue} seconds`}
+        aria-valuetext={ariaValueText(value)}
       />
       <div className="step-slider-ticks" aria-hidden="true">
         {steps.map((step) => (
@@ -602,13 +613,6 @@ function formatStepText(step, locale) {
   return locale === 'ru' ? step.label : step.label.toLowerCase();
 }
 
-function getAgentPanelTitle(label) {
-  if (!label) {
-    return '';
-  }
-  return /\bAgent$/i.test(label) ? label : `${label} Agent`;
-}
-
 function getArtifactTitle(step, locale) {
   if (!step) {
     return locale === 'ru' ? 'Финальный артефакт' : 'Final artifact';
@@ -709,6 +713,18 @@ function artifactToText(artifact) {
       return `${section.title}\n${content}`;
     })
     .join('\n\n');
+}
+
+function artifactHasContent(artifact) {
+  return Boolean(artifact?.sections?.some((section) => {
+    if (typeof section?.body === 'string' && section.body.trim()) return true;
+    return section?.items?.some((item) => typeof item === 'string' && item.trim());
+  }));
+}
+
+function getStageSource(input, artifact) {
+  if (typeof input === 'string' && input.trim()) return input.trim();
+  return artifactHasContent(artifact) ? artifactToText(artifact).trim() : '';
 }
 
 function createManualArtifact(step, text, locale) {
@@ -907,10 +923,24 @@ function getSectionEditorRows(section) {
   const visualLines = text
     .split('\n')
     .reduce((total, line) => total + Math.max(1, Math.ceil(line.length / 64)), 0);
-  return Math.min(10, Math.max(2, visualLines + 1));
+  return Math.min(10, Math.max(3, visualLines + 1));
 }
 
-function ArtifactPreview({ artifact, emptyText, onChange }) {
+function getAgentPanelTitle(stepId, locale) {
+  const titles = {
+    en: {
+      'business-idea': 'Business Idea Agent', requirements: 'Requirements Agent', architecture: 'Architecture Agent',
+      development: 'Development Agent', 'code-review': 'Code Review Agent', testing: 'Testing Agent', release: 'Release Agent',
+    },
+    ru: {
+      'business-idea': 'Агент бизнес-идеи', requirements: 'Агент требований', architecture: 'Агент архитектуры',
+      development: 'Агент разработки', 'code-review': 'Агент код-ревью', testing: 'Агент тестирования', release: 'Агент релиза',
+    },
+  };
+  return titles[locale]?.[stepId] || stepId;
+}
+
+function ArtifactPreview({ artifact, emptyText, onChange, validationPulse }) {
   if (!artifact) {
     return <div className="artifact-empty">{emptyText}</div>;
   }
@@ -938,7 +968,8 @@ function ArtifactPreview({ artifact, emptyText, onChange }) {
         <div className="result-section" key={section.title}>
           <h3>{section.title}</h3>
           <textarea
-            className="artifact-editor"
+            key={`${section.title}-${validationPulse || 0}`}
+            className={`artifact-editor ${validationPulse && !(section.items ? section.items.join('\n') : section.body || '').trim() ? 'validation-pulse' : ''}`}
             value={section.items ? section.items.join('\n') : section.body || ''}
             onChange={(event) => handleSectionChange(index, event.target.value, section.items ? 'items' : 'body')}
             rows={getSectionEditorRows(section)}
@@ -957,6 +988,7 @@ function App() {
   const [locale, setLocale] = useState(() => readStoredValue('ai-pdlc-locale', 'en', ['en', 'ru']));
   const [theme, setTheme] = useState(() => readStoredValue('ai-pdlc-theme', 'dark', ['light', 'dark']));
   const [transitionSpeed, setTransitionSpeed] = useState(readStoredTransitionSpeed);
+  const [mobileFontScale, setMobileFontScale] = useState(readStoredMobileFontScale);
   const [requirementArtifact, setRequirementArtifact] = useState(null);
   const [requirementConfirmed, setRequirementConfirmed] = useState(false);
   const [requirementAnalyzing, setRequirementAnalyzing] = useState(false);
@@ -970,11 +1002,20 @@ function App() {
   const [stageArtifacts, setStageArtifacts] = useState({});
   const [stageAnalysis, setStageAnalysis] = useState({});
   const [stageWorking, setStageWorking] = useState(null);
+  const [releaseDeployed, setReleaseDeployed] = useState(false);
+  const [actionNotice, setActionNotice] = useState(null);
+  const [validationPulse, setValidationPulse] = useState(null);
   const [expandedArtifact, setExpandedArtifact] = useState(false);
   const [isAdvancing, setIsAdvancing] = useState(false);
   const [isNarrowScreen, setIsNarrowScreen] = useState(false);
   const touchStartRef = useRef(null);
   const metricsDrawerRef = useRef(null);
+  const menuButtonRef = useRef(null);
+  const drawerCloseRef = useRef(null);
+  const drawerWasOpenRef = useRef(false);
+  const actionNoticeTimerRef = useRef(null);
+  const validationPulseTimerRef = useRef(null);
+  const deployTimerRef = useRef(null);
 
   const t = useMemo(() => translations[locale], [locale]);
   const workflowSteps = useMemo(() => [
@@ -988,17 +1029,20 @@ function App() {
   ], [t]);
 
   const activeStepIndex = Math.max(0, workflowSteps.findIndex((step) => step.id === activeTab));
+  const displayedStepIndex = !isNarrowScreen && activeStepIndex === workflowSteps.length - 1
+    ? workflowSteps.length - 2
+    : activeStepIndex;
   const activeStep = workflowSteps[activeStepIndex] || workflowSteps[0];
   const nextStep = workflowSteps[activeStepIndex + 1] || null;
   const activeInput = stageInputs[activeStep?.id] || '';
   const activeArtifact = stageArtifacts[activeStep?.id];
   const nextArtifact = nextStep ? stageArtifacts[nextStep.id] : null;
   const nextInput = nextStep ? stageInputs[nextStep.id] || '' : '';
-  const isWorkingCurrent = stageWorking === activeStep?.id;
-  const canGenerateNext = Boolean(nextStep && (activeInput.trim() || activeArtifact));
+  const isWorkingCurrent = stageWorking?.stageId === activeStep?.id;
+  const anyActionWorking = Boolean(stageWorking);
+  const activeSource = getStageSource(activeInput, activeArtifact);
+  const canGenerateNext = Boolean(nextStep && activeSource);
   const canConfirmNext = Boolean(nextStep && (nextArtifact || nextInput.trim()));
-  const requirementSummary = requirementArtifact?.problem_statement || requirementArtifact?.user_story || '';
-  const activeSource = activeInput || activeArtifact?.sections?.map((section) => section.body || section.items?.join(' ')).filter(Boolean).join(' ') || requirementSummary;
   const uiText = locale === 'ru'
     ? {
         analysisTitle: 'Что проверить перед следующим этапом',
@@ -1041,6 +1085,12 @@ function App() {
         finalDescription: 'All stages are generated. Check metrics and release signals.',
       };
 
+  useEffect(() => () => {
+    window.clearTimeout(actionNoticeTimerRef.current);
+    window.clearTimeout(validationPulseTimerRef.current);
+    window.clearTimeout(deployTimerRef.current);
+  }, []);
+
   useEffect(() => {
     window.localStorage.setItem('ai-pdlc-locale', locale);
   }, [locale]);
@@ -1054,9 +1104,24 @@ function App() {
   }, [transitionSpeed]);
 
   useEffect(() => {
+    window.localStorage.setItem('ai-pdlc-mobile-font-scale', String(mobileFontScale));
+    document.documentElement.style.setProperty('--mobile-font-scale', mobileFontScale / 100);
+    return () => document.documentElement.style.removeProperty('--mobile-font-scale');
+  }, [mobileFontScale]);
+
+  useEffect(() => {
     if (!drawerOpen) {
+      if (drawerWasOpenRef.current) {
+        drawerWasOpenRef.current = false;
+        menuButtonRef.current?.focus();
+      }
       return undefined;
     }
+
+    drawerWasOpenRef.current = true;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    drawerCloseRef.current?.focus();
 
     const handleDrawerKeyDown = (event) => {
       if (event.key === 'Escape') {
@@ -1065,7 +1130,10 @@ function App() {
     };
 
     document.addEventListener('keydown', handleDrawerKeyDown);
-    return () => document.removeEventListener('keydown', handleDrawerKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleDrawerKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
   }, [drawerOpen]);
 
   useEffect(() => {
@@ -1142,12 +1210,13 @@ function App() {
     setIsAdvancing(false);
   };
   const goToStepIndex = (index) => {
-    const target = workflowSteps[index];
+    const displayIndex = !isNarrowScreen ? Math.min(index, workflowSteps.length - 2) : index;
+    const target = workflowSteps[displayIndex];
     if (!target) {
       return;
     }
     setActiveTab(target.id);
-    setExpandedArtifact(Boolean(stageArtifacts[workflowSteps[index + 1]?.id]));
+    setExpandedArtifact(Boolean(stageArtifacts[workflowSteps[displayIndex + 1]?.id]));
     setIsAdvancing(false);
   };
   const goPrev = () => goToStepIndex(Math.max(0, activeStepIndex - 1));
@@ -1197,11 +1266,30 @@ function App() {
   const setArtifactForStep = (stepId, artifact) => {
     setStageArtifacts((current) => ({ ...current, [stepId]: artifact }));
   };
+  const showActionNotice = (message) => {
+    window.clearTimeout(actionNoticeTimerRef.current);
+    setActionNotice({ message, key: Date.now() });
+    actionNoticeTimerRef.current = window.setTimeout(() => setActionNotice(null), 5000);
+  };
+  const explainUnavailableGeneration = (step, followingStep) => {
+    showActionNotice(followingStep
+      ? (locale === 'ru'
+        ? `\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0434\u0430\u043d\u043d\u044b\u0435 \u0432 \u0442\u0435\u043a\u0443\u0449\u0438\u0439 \u0431\u043b\u043e\u043a \u00ab${step?.label || ''}\u00bb \u043f\u0435\u0440\u0435\u0434 \u0433\u0435\u043d\u0435\u0440\u0430\u0446\u0438\u0435\u0439 \u0430\u0440\u0442\u0435\u0444\u0430\u043a\u0442\u0430 \u00ab${followingStep.label}\u00bb.`
+        : `Enter data in the current \u201c${step?.label || ''}\u201d block before generating ${followingStep.label}.`)
+      : (locale === 'ru'
+        ? 'PDLC-\u0446\u0435\u043f\u043e\u0447\u043a\u0430 \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043d\u0430: \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0435\u0433\u043e \u044d\u0442\u0430\u043f\u0430 \u043d\u0435\u0442.'
+        : 'The PDLC chain is complete; there is no next stage.'));
+  };
+  const pulseEmptyStageFields = (stepId) => {
+    window.clearTimeout(validationPulseTimerRef.current);
+    setValidationPulse((current) => ({ stageId: stepId, token: (current?.token || 0) + 1 }));
+    validationPulseTimerRef.current = window.setTimeout(() => setValidationPulse(null), VALIDATION_PULSE_TOTAL_MS + 100);
+  };
   const analyzeStep = (step, followingStep) => {
-    if (!step) {
+    if (!step || anyActionWorking) {
       return;
     }
-    setStageWorking(step.id);
+    setStageWorking({ stageId: step.id, action: 'analyze' });
     window.setTimeout(() => {
       setStageAnalysis((current) => ({
         ...current,
@@ -1217,27 +1305,64 @@ function App() {
               'If the context is incomplete, add a refinement in the left panel.',
             ],
       }));
-      setStageWorking(null);
+      setStageWorking((current) => (
+        current?.stageId === step.id && current.action === 'analyze' ? null : current
+      ));
     }, 650);
   };
   const generateNextForStep = (step, followingStep) => {
+    if (anyActionWorking) {
+      return;
+    }
     if (!step || !followingStep) {
+      explainUnavailableGeneration(step, followingStep);
       return;
     }
-    const source = stageInputs[step.id]
-      || stageArtifacts[step.id]?.sections?.map((section) => section.body || section.items?.join(' ')).filter(Boolean).join(' ')
-      || requirementSummary;
-    if (!source.trim() && !stageArtifacts[step.id]) {
+    const source = getStageSource(stageInputs[step.id], stageArtifacts[step.id]);
+    if (!source) {
+      explainUnavailableGeneration(step, followingStep);
+      pulseEmptyStageFields(step.id);
       return;
     }
-    setStageWorking(step.id);
+    const clickedIndex = workflowSteps.findIndex((candidate) => candidate.id === step.id);
+    if (!isNarrowScreen && clickedIndex === displayedStepIndex + 1) {
+      setActiveTab(step.id);
+    } else if (isNarrowScreen && clickedIndex !== activeStepIndex) {
+      setActiveTab(step.id);
+    }
+    setStageWorking({ stageId: step.id, action: 'generate' });
     setExpandedArtifact(true);
     window.setTimeout(() => {
       setStageArtifacts((current) => ({
         ...current,
         [followingStep.id]: createStageArtifact(followingStep, source, locale),
       }));
-      setStageWorking(null);
+      setStageWorking((current) => (
+        current?.stageId === step.id && current.action === 'generate' ? null : current
+      ));
+    }, 750);
+  };
+  const deployRelease = (step) => {
+    if (!step || step.id !== 'release' || anyActionWorking) return;
+    const source = getStageSource(stageInputs[step.id], stageArtifacts[step.id]);
+    if (!source) {
+      showActionNotice(locale === 'ru'
+        ? 'Введите данные в текущий блок «Релиз» перед деплоем.'
+        : 'Enter data in the current “Release” block before deployment.');
+      pulseEmptyStageFields(step.id);
+      return;
+    }
+    window.clearTimeout(deployTimerRef.current);
+    setReleaseDeployed(false);
+    setStageWorking({ stageId: 'release', action: 'deploy' });
+    deployTimerRef.current = window.setTimeout(() => {
+      setStageWorking((current) => (
+        current?.stageId === 'release' && current.action === 'deploy' ? null : current
+      ));
+      setReleaseDeployed(true);
+      showActionNotice(locale === 'ru'
+        ? 'Деплой релиза завершён в демо-режиме. Для production по-прежнему требуется подтверждение.'
+        : 'Release deployment completed in demo mode. Production approval is still required.');
     }, 750);
   };
   const confirmNextForStep = (index) => {
@@ -1256,10 +1381,10 @@ function App() {
     goToStepIndex(index + 1);
   };
   const handleAnalyzeStage = () => {
-    if (!activeStep) {
+    if (!activeStep || anyActionWorking) {
       return;
     }
-    setStageWorking(activeStep.id);
+    setStageWorking({ stageId: activeStep.id, action: 'analyze' });
     window.setTimeout(() => {
       setStageAnalysis((current) => ({
         ...current,
@@ -1275,21 +1400,30 @@ function App() {
               'If the context is incomplete, add a refinement in the left panel.',
             ],
       }));
-      setStageWorking(null);
+      setStageWorking((current) => (
+        current?.stageId === activeStep.id && current.action === 'analyze' ? null : current
+      ));
     }, 650);
   };
   const handleGenerateNext = () => {
-    if (!nextStep || !canGenerateNext) {
+    if (anyActionWorking) {
       return;
     }
-    setStageWorking(activeStep.id);
+    if (!nextStep || !canGenerateNext) {
+      explainUnavailableGeneration(activeStep, nextStep);
+      if (activeStep) pulseEmptyStageFields(activeStep.id);
+      return;
+    }
+    setStageWorking({ stageId: activeStep.id, action: 'generate' });
     setExpandedArtifact(true);
     window.setTimeout(() => {
       setStageArtifacts((current) => ({
         ...current,
         [nextStep.id]: createStageArtifact(nextStep, activeSource, locale),
       }));
-      setStageWorking(null);
+      setStageWorking((current) => (
+        current?.stageId === activeStep.id && current.action === 'generate' ? null : current
+      ));
     }, 750);
   };
   const handleConfirmNext = () => {
@@ -1319,8 +1453,10 @@ function App() {
     const stepArtifact = stageArtifacts[step.id];
     const followingArtifact = followingStep ? stageArtifacts[followingStep.id] : null;
     const followingInput = followingStep ? stageInputs[followingStep.id] || '' : '';
-    const working = stageWorking === step.id;
-    const canGenerate = Boolean(followingStep && (stepInput.trim() || stepArtifact));
+    const working = stageWorking?.stageId === step.id;
+    const analyzing = working && stageWorking.action === 'analyze';
+    const generating = working && stageWorking.action === 'generate';
+    const canGenerate = Boolean(followingStep && getStageSource(stepInput, stepArtifact));
     const canGoForward = Boolean(followingStep && (followingArtifact || followingInput.trim()));
     const slideText = locale === 'ru'
       ? {
@@ -1372,7 +1508,7 @@ function App() {
         <div className="stage-card current-stage-card">
           <div className="stage-agent-strip">
             <div className="stage-agent-copy">
-              <strong>{getAgentPanelTitle(step.label)}</strong>
+              <strong>{getAgentPanelTitle(step.id, locale)}</strong>
               <span>{step.caption}</span>
             </div>
           </div>
@@ -1405,6 +1541,8 @@ function App() {
           <div className="form-group stage-main-input">
             <label htmlFor={`${step.id}-input`}>{slideText.inputLabel}</label>
             <textarea
+              key={`${step.id}-input-${validationPulse?.stageId === step.id ? validationPulse.token : 0}`}
+              className={validationPulse?.stageId === step.id && !stepInput.trim() ? 'validation-pulse' : ''}
               id={`${step.id}-input`}
               value={stepInput}
               onChange={(event) => setInputForStep(step.id, event.target.value)}
@@ -1427,7 +1565,7 @@ function App() {
         <div className={`stage-card next-stage-card ${followingArtifact ? 'is-ready' : 'is-awaiting'}`}>
           <div className="stage-agent-strip">
             <div className="stage-agent-copy">
-              <strong>{followingStep ? getAgentPanelTitle(followingStep.label) : slideText.finalTitle}</strong>
+              <strong>{followingStep ? getAgentPanelTitle(followingStep.id, locale) : slideText.finalTitle}</strong>
               <span>{followingStep ? followingStep.caption : slideText.finalDescription}</span>
             </div>
           </div>
@@ -1441,7 +1579,7 @@ function App() {
           ) : (
             <div className="form-group next-draft-input">
               <label htmlFor={`${followingStep?.id || 'final'}-draft`}>
-                {followingStep ? getAgentPanelTitle(followingStep.label) : slideText.finalTitle}
+                {followingStep ? getAgentPanelTitle(followingStep.id, locale) : slideText.finalTitle}
               </label>
               <textarea
                 id={`${followingStep?.id || 'final'}-draft`}
@@ -1462,20 +1600,23 @@ function App() {
             type="button"
             className="btn btn-secondary action-with-help flow-analyze"
             onClick={() => analyzeStep(step, followingStep)}
-            disabled={working}
+            disabled={anyActionWorking}
+            aria-busy={analyzing || undefined}
           >
-            {working ? <span className="btn-spinner" aria-hidden="true" /> : null}
-            <span>{working ? slideText.analyzing : slideText.analyze}</span>
+            {analyzing ? <span className="btn-spinner" aria-hidden="true" /> : null}
+            <span>{analyzing ? slideText.analyzing : slideText.analyze}</span>
             <small>{slideText.analyzeHelp}</small>
           </button>
           <button
             type="button"
             className="btn btn-primary action-with-help flow-generate"
             onClick={() => generateNextForStep(step, followingStep)}
-            disabled={!canGenerate || working}
+            disabled={anyActionWorking}
+            aria-disabled={!canGenerate || undefined}
+            aria-busy={generating || undefined}
           >
-            {working ? <span className="btn-spinner" aria-hidden="true" /> : null}
-            <span>{working ? slideText.generating : slideText.generate}</span>
+            {generating ? <span className="btn-spinner" aria-hidden="true" /> : null}
+            <span>{generating ? slideText.generating : slideText.generate}</span>
             <small>{slideText.generateHelp}</small>
           </button>
           <button
@@ -1496,9 +1637,12 @@ function App() {
     const stepInput = stageInputs[step.id] || '';
     const stepArtifact = stageArtifacts[step.id];
     const displayedArtifact = stepArtifact || createStageArtifact(step, stepInput, locale, false);
-    const working = stageWorking === step.id;
-    const canGenerate = Boolean(followingStep && (stepInput.trim() || stepArtifact));
-    const canMoveToThisStep = index === 0 || Boolean(stepArtifact || stepInput.trim());
+    const working = stageWorking?.stageId === step.id;
+    const analyzing = working && stageWorking.action === 'analyze';
+    const generating = working && stageWorking.action === 'generate';
+    const deploying = working && stageWorking.action === 'deploy';
+    const canGenerate = Boolean(followingStep && getStageSource(stepInput, stepArtifact));
+    const canMoveToThisStep = index === 0 || Boolean(getStageSource(stepInput, stepArtifact));
     const inputLabel = step.id === 'business-idea'
       ? (locale === 'ru' ? 'Бизнес-идея, контекст и ограничения' : 'Business idea, context, and constraints')
       : (locale === 'ru' ? 'Входные данные, уточнения или замечания' : 'Input data, refinements, or notes');
@@ -1521,6 +1665,9 @@ function App() {
           ready: 'Готово к переходу',
           waiting: 'Ожидает входа',
           complete: 'Финальный этап',
+          deploy: 'Деплой',
+          deploying: 'Деплой…',
+          deployed: 'Задеплоено',
         }
       : {
           analyze: 'Analyze',
@@ -1533,6 +1680,9 @@ function App() {
           ready: 'Ready to enter',
           waiting: 'Awaiting input',
           complete: 'Final stage',
+          deploy: 'Deploy',
+          deploying: 'Deploying…',
+          deployed: 'Deployed',
         };
     const statusText = index === activeStepIndex
       ? actionText.active
@@ -1554,7 +1704,7 @@ function App() {
       <section className="stage-card stage-panel-card" aria-label={step.label}>
         <div className="stage-agent-strip">
           <div className="stage-agent-copy">
-            <strong>{getAgentPanelTitle(step.label)}</strong>
+            <strong>{getAgentPanelTitle(step.id, locale)}</strong>
           </div>
           {step.id === 'business-idea' ? (
             <div className="panel-context-actions use-case-group">
@@ -1590,11 +1740,13 @@ function App() {
               onClick={() => analyzeStep(step, followingStep)}
               title={actionText.analyze}
               aria-label={actionText.analyze}
+              disabled={anyActionWorking}
+              aria-busy={analyzing || undefined}
             >
-              {working ? <span className="btn-spinner" aria-hidden="true" /> : null}
-              <span className="action-label-full">{working ? actionText.analyzing : actionText.analyze}</span>
+              {analyzing ? <span className="btn-spinner" aria-hidden="true" /> : null}
+              <span className="action-label-full">{analyzing ? actionText.analyzing : actionText.analyze}</span>
               <span className="action-label-mobile" aria-hidden="true">
-                {working ? (locale === 'ru' ? 'Анализ…' : 'Working…') : (locale === 'ru' ? 'Анализ' : 'Analyze')}
+                {analyzing ? (locale === 'ru' ? 'Анализ…' : 'Working…') : (locale === 'ru' ? 'Анализ' : 'Analyze')}
               </span>
             </button>
             {followingStep && (
@@ -1604,15 +1756,38 @@ function App() {
                 onClick={() => generateNextForStep(step, followingStep)}
                 title={actionText.generate}
                 aria-label={actionText.generate}
+                disabled={anyActionWorking}
+                aria-disabled={!canGenerate || undefined}
+                aria-busy={generating || undefined}
               >
-                {working ? <span className="btn-spinner" aria-hidden="true" /> : null}
-                <span className="action-label-full">{working ? actionText.generating : actionText.generate}</span>
+                {generating ? <span className="btn-spinner" aria-hidden="true" /> : null}
+                <span className="action-label-full">{generating ? actionText.generating : actionText.generate}</span>
                 <span className="action-label-mobile" aria-hidden="true">
-                  {working ? (locale === 'ru' ? 'Создание…' : 'Working…') : (locale === 'ru' ? 'Создать' : 'Generate')}
+                  {generating ? (locale === 'ru' ? 'Создание…' : 'Working…') : (locale === 'ru' ? 'Создать' : 'Generate')}
                 </span>
               </button>
             )}
-            {!followingStep && <span className="stage-footer-spacer stage-generate-spacer" aria-hidden="true" />}
+            {!followingStep && step.id === 'release' && (
+              <button
+                type="button"
+                className="btn btn-primary action-with-help flow-generate flow-deploy"
+                onClick={() => deployRelease(step)}
+                title={actionText.deploy}
+                aria-label={actionText.deploy}
+                disabled={anyActionWorking}
+                aria-busy={deploying || undefined}
+                data-advisory={!getStageSource(stepInput, stepArtifact) || undefined}
+              >
+                {deploying ? <span className="btn-spinner" aria-hidden="true" /> : null}
+                <span className="action-label-full">
+                  {deploying ? actionText.deploying : releaseDeployed ? actionText.deployed : actionText.deploy}
+                </span>
+                <span className="action-label-mobile" aria-hidden="true">
+                  {deploying ? actionText.deploying : releaseDeployed ? actionText.deployed : actionText.deploy}
+                </span>
+              </button>
+            )}
+            {!followingStep && step.id !== 'release' && <span className="stage-footer-spacer stage-generate-spacer" aria-hidden="true" />}
           </div>
           <div className="stage-nav-actions" aria-label={locale === 'ru' ? 'Навигация по этапам' : 'Stage navigation'}>
             {index > 0 ? (
@@ -1633,6 +1808,7 @@ function App() {
             artifact={displayedArtifact}
             emptyText={inputPlaceholder}
             onChange={(artifact) => setArtifactForStep(step.id, artifact)}
+            validationPulse={validationPulse?.stageId === step.id ? validationPulse.token : 0}
           />
 
           {stageAnalysis[step.id] && (
@@ -1653,10 +1829,28 @@ function App() {
     <div
       className="app"
       data-theme={theme}
-      style={{ '--stage-transition': `${transitionSpeed}s`, '--stage-navigation-transition': '320ms' }}
+      style={{
+        '--stage-transition': `${transitionSpeed}s`,
+        '--stage-navigation-transition': `${transitionSpeed}s`,
+        '--validation-pulse-cycle': `${VALIDATION_PULSE_CYCLE_SECONDS}s`,
+        '--validation-pulse-iterations': VALIDATION_PULSE_REPETITIONS,
+      }}
     >
+      {actionNotice && (
+        <div key={actionNotice.key} className="action-notice" role="status">
+          <span>{actionNotice.message}</span>
+          <button
+            type="button"
+            onClick={() => setActionNotice(null)}
+            aria-label={locale === 'ru' ? 'Закрыть уведомление' : 'Close notification'}
+          >
+            &times;
+          </button>
+        </div>
+      )}
       <header className="app-header">
         <button
+          ref={menuButtonRef}
           type="button"
           className={`menu-button ${drawerOpen ? 'active' : ''}`}
           aria-label={t.menu}
@@ -1672,9 +1866,8 @@ function App() {
         <img src={headerBotIconSrc} alt="" className="app-brand-icon" aria-hidden="true" />
 
         <div className="app-brand-copy">
-          <h1>AI PDLC Development Team</h1>
+          <h1>AI PDLC Development Team Platform</h1>
           <p>
-            <span>{t.subtitle}</span>
             <span>v{APP_VERSION}</span>
           </p>
         </div>
@@ -1730,18 +1923,20 @@ function App() {
       <aside
         id="settings-drawer"
         className={`drawer ${drawerOpen ? 'open' : ''}`}
+        role="dialog"
+        aria-modal="true"
         aria-label={t.menu}
         aria-hidden={!drawerOpen}
         inert={!drawerOpen ? '' : undefined}
       >
         <div className="drawer-header">
-          <button type="button" className="drawer-close" aria-label={t.close} onClick={() => setDrawerOpen(false)}>
+          <button ref={drawerCloseRef} type="button" className="drawer-close" aria-label={t.close} onClick={() => setDrawerOpen(false)}>
             &times;
           </button>
           <div className="drawer-logo">
             <img src={iconSrc} alt="" className="drawer-logo-icon" aria-hidden="true" />
             <div>
-              <strong>AI PDLC</strong>
+              <strong>{t.menu}</strong>
               <span>v{APP_VERSION}</span>
             </div>
           </div>
@@ -1776,10 +1971,25 @@ function App() {
           <div className="drawer-setting-row">
             <span>{t.transitionSpeed || (locale === 'ru' ? '\u0421\u043a\u043e\u0440\u043e\u0441\u0442\u044c \u044d\u0444\u0444\u0435\u043a\u0442\u043e\u0432' : 'Visual speed')}</span>
             <StepSlider
+              id="transition-speed"
               label={t.transitionSpeed || (locale === 'ru' ? '\u0421\u043a\u043e\u0440\u043e\u0441\u0442\u044c \u044d\u0444\u0444\u0435\u043a\u0442\u043e\u0432' : 'Visual speed')}
               value={transitionSpeed}
               onChange={setTransitionSpeed}
               steps={TRANSITION_SPEED_STEPS}
+              formatValue={(value) => `${value.toFixed(1)}s`}
+              ariaValueText={(value) => `${value.toFixed(1)} seconds`}
+            />
+          </div>
+          <div className="drawer-setting-row">
+            <span>{t.mobileFontSize}</span>
+            <StepSlider
+              id="mobile-font-scale"
+              label={t.mobileFontSize}
+              value={mobileFontScale}
+              onChange={setMobileFontScale}
+              steps={MOBILE_FONT_SCALE_STEPS}
+              formatValue={(value) => `${value}%`}
+              ariaValueText={(value) => `${value}%`}
             />
           </div>
         </section>
@@ -1795,15 +2005,15 @@ function App() {
             className="stage-train"
             style={{
               '--stage-count': workflowSteps.length,
-              '--stage-index': activeStepIndex,
+              '--stage-index': displayedStepIndex,
               '--stage-visible': isNarrowScreen ? 1 : 2,
             }}
           >
             {workflowSteps.map((step, index) => (
               <div
-                className={`stage-slide ${index === activeStepIndex ? 'active stage-current' : ''} ${index === activeStepIndex + 1 ? 'stage-next' : ''}`}
+                className={`stage-slide ${index === displayedStepIndex ? 'active stage-current' : ''} ${index === displayedStepIndex + 1 ? 'stage-next' : ''}`}
                 key={step.id}
-                aria-hidden={index < activeStepIndex || index > activeStepIndex + 1}
+                aria-hidden={index < displayedStepIndex || index > displayedStepIndex + (isNarrowScreen ? 0 : 1)}
               >
                 {renderStagePanel(step, index)}
               </div>
