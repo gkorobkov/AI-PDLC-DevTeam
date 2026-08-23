@@ -1,8 +1,130 @@
+
+// ╔══════════════════════════════════════════════════════════╗
+// ║ ── VERSION ──  (grep: APP_VERSION for build increment)   ║
+// ╚══════════════════════════════════════════════════════════╝
+const APP_VERSION = '0.1.26';
+
+// ╔══════════════════════════════════════════════════════════╗
+// ║ ── SETTINGS ──                                           ║
+// ╚══════════════════════════════════════════════════════════╝
+// ╔══════════════════════════════════════════════════════════╗
+// ║                   CONFIGURABLE DEFAULTS                  ║
+// ╚══════════════════════════════════════════════════════════╝
+// Всё движение из точки A в точку B занимает 3 секунды.
+const STAGE_MOTION_TOTAL_SECONDS = 3;
+// Первые 0.7 секунды — мягкий разгон, последние 0.7 секунды — мягкая остановка.
+const STAGE_MOTION_EDGE_SECONDS = 0.7;
+// За разгон проходим первые 15% пути, за остановку — последние 15% пути.
+const STAGE_MOTION_EDGE_PATH_PERCENT = 15;
+// Значит, на ровное движение посередине остаётся 1.6 секунды и 70% пути:
+// 3 - 0.7 - 0.7 = 1.6 секунды; 100% - 15% - 15% = 70% пути.
+// Allowed mobile/tablet font sizes, in percent, presented by the settings slider.
+const MOBILE_FONT_SCALE_STEPS = [100, 110, 120, 130, 140, 150];
+// Initial mobile/tablet font scale, in percent; desktop typography is unaffected.
+const DEFAULT_MOBILE_FONT_SCALE = 100;
+// Время одного полного плавного моргания: загорелось и погасло.
+const VALIDATION_PULSE_SECONDS = 2;
+// Сколько раз повторить полное моргание.
+const VALIDATION_PULSE_REPETITIONS = 3;
+
+const DEFAULT_STAGE_MOTION = Object.freeze({
+  totalSeconds: STAGE_MOTION_TOTAL_SECONDS,
+  edgeSeconds: STAGE_MOTION_EDGE_SECONDS,
+  edgePathPercent: STAGE_MOTION_EDGE_PATH_PERCENT,
+});
+
+// Строит плавное движение по трём понятным настройкам выше. Если разработчик
+// случайно задаст невозможные значения, используется безопасный вариант по умолчанию.
+export function createStageMotion(config = DEFAULT_STAGE_MOTION, distanceInStages = 1, sampleCount = 121) {
+  const requested = {
+    totalSeconds: Number(config.totalSeconds),
+    edgeSeconds: Number(config.edgeSeconds),
+    edgePathPercent: Number(config.edgePathPercent),
+  };
+  const basicValuesAreValid = Number.isFinite(requested.totalSeconds)
+    && Number.isFinite(requested.edgeSeconds)
+    && Number.isFinite(requested.edgePathPercent)
+    && requested.totalSeconds >= 1
+    && requested.edgeSeconds >= 0.2
+    // Оставляем середине не меньше 0.5 секунды, чтобы она не мелькала рывком.
+    && requested.totalSeconds - (2 * requested.edgeSeconds) >= 0.5
+    && requested.edgePathPercent > 0
+    && requested.edgePathPercent < 50;
+  const requestedEdgeTime = requested.edgeSeconds / requested.totalSeconds;
+  const requestedEdgePath = requested.edgePathPercent / 100;
+  const requestedCruiseSpeed = (1 - (2 * requestedEdgePath)) / (1 - (2 * requestedEdgeTime));
+  // Не принимаем сочетание, при котором рассчитанная кривая могла бы пойти назад.
+  const valid = basicValuesAreValid
+    && requestedEdgeTime * requestedCruiseSpeed <= 3 * requestedEdgePath;
+  const settings = valid ? requested : DEFAULT_STAGE_MOTION;
+  const safeDistance = Number.isFinite(Number(distanceInStages)) && Number(distanceInStages) > 0
+    ? Number(distanceInStages)
+    : 1;
+  const edgeTime = settings.edgeSeconds / settings.totalSeconds;
+  // Сначала переводим 15% одной карточки в долю всего дальнего перехода.
+  const requestedEdgePathForDistance = (settings.edgePathPercent / 100) / safeDistance;
+  // 15% — ориентир комфортного старта, а не жёсткая контрольная точка.
+  // При дальнем переходе этого пути иногда мало для плавного разгона.
+  // Тогда проходим чуть больше, чтобы скорость не менялась рывком.
+  const minimumSmoothEdgePath = (0.4 * edgeTime) / (1 - (1.2 * edgeTime));
+  const comfortableSmoothEdgePath = minimumSmoothEdgePath * 1.25;
+  const edgePath = requestedEdgePathForDistance >= minimumSmoothEdgePath
+    ? requestedEdgePathForDistance
+    : comfortableSmoothEdgePath;
+  const cruiseSpeed = (1 - (2 * edgePath)) / (1 - (2 * edgeTime));
+  // Начинаем с нулевой скорости, затем набираем её без скачка. К концу разгона
+  // скорость и ускорение уже точно совпадают со средней частью движения.
+  const edgeEndSlope = cruiseSpeed * edgeTime;
+  // Эта кривая соединяется с серединой с той же скоростью и тем же ускорением.
+  // Поэтому на границе 0.7 секунды нет резкого «переключения передачи».
+  const edgeA = (10 * edgePath) - (4 * edgeEndSlope);
+  const edgeB = (-15 * edgePath) + (7 * edgeEndSlope);
+  const edgeC = (6 * edgePath) - (3 * edgeEndSlope);
+
+  const progressAt = (timeFraction) => {
+    const time = Math.min(1, Math.max(0, timeFraction));
+    if (time <= edgeTime) {
+      const u = time / edgeTime;
+      return (edgeA * u ** 3) + (edgeB * u ** 4) + (edgeC * u ** 5);
+    }
+    if (time >= 1 - edgeTime) return 1 - progressAt(1 - time);
+    return edgePath + cruiseSpeed * (time - edgeTime);
+  };
+
+  const times = new Set([0, edgeTime, 1 - edgeTime, 1]);
+  const samples = Math.max(21, Math.min(121, Math.round(sampleCount)));
+  for (let index = 0; index < samples; index += 1) times.add(index / (samples - 1));
+  const stops = [...times]
+    .sort((a, b) => a - b)
+    // В linear() путь — обычное число 0..1, а процентом записывается только время.
+    .map((time) => `${progressAt(time).toFixed(5)} ${(time * 100).toFixed(3)}%`);
+
+  return {
+    ...settings,
+    distanceInStages: safeDistance,
+    effectiveEdgePath: edgePath,
+    progressAt,
+    easing: `linear(${stops.join(', ')})`,
+    // Безопасная анимация для старых браузеров без поддержки CSS linear().
+    fallbackEasing: 'cubic-bezier(0.42, 0, 0.58, 1)',
+  };
+}
+
+export function supportsLinearTimingFunction(cssApi = globalThis.CSS) {
+  return typeof cssApi?.supports !== 'function'
+    || cssApi.supports('transition-timing-function', 'linear(0, 1)');
+}
+
+export const STAGE_MOTION = createStageMotion();
+
+
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import './App.css';
 import RequirementAnalyzer from './components/RequirementAnalyzer';
 import LLMLimits from './components/LLMLimits';
 import Navigation from './components/Navigation';
+
+export const FOLD_LAYOUT_QUERY = '(max-width: 920px), (min-width: 921px) and (max-width: 1180px) and (hover: none) and (pointer: coarse)';
 
 const translations = {
   en: {
@@ -14,7 +136,6 @@ const translations = {
     navigation: 'Navigation',
     settings: 'Settings',
     theme: 'Theme',
-    transitionSpeed: 'Visual speed',
     mobileFontSize: 'Phone and tablet font size',
     transitionFast: 'Fast',
     transitionNormal: 'Normal',
@@ -350,29 +471,6 @@ const translations = {
 function readStoredValue(key, fallback, allowed) {
   const value = window.localStorage.getItem(key);
   return allowed.includes(value) ? value : fallback;
-}
-
-const APP_VERSION = '0.1.22';
-const TRANSITION_SPEED_STEPS = [1.0, 1.5, 2.0, 2.5];
-const DEFAULT_TRANSITION_SPEED = TRANSITION_SPEED_STEPS[TRANSITION_SPEED_STEPS.length - 1];
-const MOBILE_FONT_SCALE_STEPS = [100, 105, 110, 115, 120, 125, 130, 135, 140, 145, 150];
-const DEFAULT_MOBILE_FONT_SCALE = 100;
-const VALIDATION_PULSE_PHASE_SECONDS = 2;
-const VALIDATION_PULSE_REPETITIONS = 3;
-const VALIDATION_PULSE_CYCLE_SECONDS = VALIDATION_PULSE_PHASE_SECONDS * 2;
-const VALIDATION_PULSE_TOTAL_MS = VALIDATION_PULSE_CYCLE_SECONDS * VALIDATION_PULSE_REPETITIONS * 1000;
-
-function getClosestTransitionSpeed(steps, value) {
-  return steps.reduce((closest, step) => (
-    Math.abs(step - value) < Math.abs(closest - value) ? step : closest
-  ), steps[0]);
-}
-
-function readStoredTransitionSpeed() {
-  const stored = Number(window.localStorage.getItem('ai-pdlc-transition-speed'));
-  return TRANSITION_SPEED_STEPS.includes(stored)
-    ? stored
-    : getClosestTransitionSpeed(TRANSITION_SPEED_STEPS, DEFAULT_TRANSITION_SPEED);
 }
 
 function readStoredMobileFontScale() {
@@ -982,12 +1080,13 @@ function ArtifactPreview({ artifact, emptyText, onChange, validationPulse }) {
 
 function App() {
   const [activeTab, setActiveTab] = useState('business-idea');
+  const [stageMotion, setStageMotion] = useState(STAGE_MOTION);
+  const [linearTimingSupported] = useState(() => supportsLinearTimingFunction());
   const [apiStatus, setApiStatus] = useState('checking');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [metricsOpen, setMetricsOpen] = useState(false);
   const [locale, setLocale] = useState(() => readStoredValue('ai-pdlc-locale', 'en', ['en', 'ru']));
   const [theme, setTheme] = useState(() => readStoredValue('ai-pdlc-theme', 'dark', ['light', 'dark']));
-  const [transitionSpeed, setTransitionSpeed] = useState(readStoredTransitionSpeed);
   const [mobileFontScale, setMobileFontScale] = useState(readStoredMobileFontScale);
   const [requirementArtifact, setRequirementArtifact] = useState(null);
   const [requirementConfirmed, setRequirementConfirmed] = useState(false);
@@ -1016,6 +1115,7 @@ function App() {
   const actionNoticeTimerRef = useRef(null);
   const validationPulseTimerRef = useRef(null);
   const deployTimerRef = useRef(null);
+  const activeTabRef = useRef('business-idea');
 
   const t = useMemo(() => translations[locale], [locale]);
   const workflowSteps = useMemo(() => [
@@ -1100,10 +1200,6 @@ function App() {
   }, [theme]);
 
   useEffect(() => {
-    window.localStorage.setItem('ai-pdlc-transition-speed', String(transitionSpeed));
-  }, [transitionSpeed]);
-
-  useEffect(() => {
     window.localStorage.setItem('ai-pdlc-mobile-font-scale', String(mobileFontScale));
     document.documentElement.style.setProperty('--mobile-font-scale', mobileFontScale / 100);
     return () => document.documentElement.style.removeProperty('--mobile-font-scale');
@@ -1170,10 +1266,10 @@ function App() {
 
   useEffect(() => {
     if (!window.matchMedia) {
-      setIsNarrowScreen(window.innerWidth <= 640);
+      setIsNarrowScreen(window.innerWidth <= 920);
       return undefined;
     }
-    const media = window.matchMedia('(max-width: 640px)');
+    const media = window.matchMedia(FOLD_LAYOUT_QUERY);
     const update = () => setIsNarrowScreen(media.matches);
     update();
     media.addEventListener?.('change', update);
@@ -1188,23 +1284,39 @@ function App() {
   const iconSrc = theme === 'dark' ? '/ai_pdlc_team_icon.svg' : '/ai_pdlc_icon_light.svg';
   const headerBotIconSrc = '/favicon.svg';
   const statusText = apiStatus === 'ok' ? t.apiConnected : apiStatus === 'error' ? t.apiError : t.checking;
+  const transitionToStage = (stepId) => {
+    const fromIndex = workflowSteps.findIndex((step) => step.id === activeTabRef.current);
+    const toIndex = workflowSteps.findIndex((step) => step.id === stepId);
+    if (toIndex < 0) return;
+    const renderedIndex = (index) => (!isNarrowScreen
+      ? Math.min(index, workflowSteps.length - 2)
+      : index);
+    const distance = fromIndex < 0
+      ? 1
+      : Math.max(1, Math.abs(renderedIndex(toIndex) - renderedIndex(fromIndex)));
+    // Install the curve before React changes --stage-index, so this exact jump
+    // gets gentle 0.15-card edges even when it crosses several stages.
+    setStageMotion(createStageMotion(DEFAULT_STAGE_MOTION, distance));
+    activeTabRef.current = stepId;
+    setActiveTab(stepId);
+  };
   const handleRequirementAnalysisStart = () => {
     setRequirementAnalyzing(true);
     setRequirementConfirmed(false);
-    setActiveTab('requirements');
+    transitionToStage('requirements');
   };
   const handleRequirementAnalysisComplete = (artifact) => {
     setRequirementArtifact(artifact);
     setRequirementAnalyzing(false);
-    setActiveTab('requirements');
+    transitionToStage('requirements');
   };
   const handleRequirementConfirm = (artifact) => {
     setRequirementArtifact(artifact);
     setRequirementConfirmed(true);
-    setActiveTab('requirements');
+    transitionToStage('requirements');
   };
   const handleTabSelect = (stepId) => {
-    setActiveTab(stepId);
+    transitionToStage(stepId);
     setMetricsOpen(false);
     setExpandedArtifact(false);
     setIsAdvancing(false);
@@ -1215,7 +1327,7 @@ function App() {
     if (!target) {
       return;
     }
-    setActiveTab(target.id);
+    transitionToStage(target.id);
     setExpandedArtifact(Boolean(stageArtifacts[workflowSteps[displayIndex + 1]?.id]));
     setIsAdvancing(false);
   };
@@ -1283,7 +1395,10 @@ function App() {
   const pulseEmptyStageFields = (stepId) => {
     window.clearTimeout(validationPulseTimerRef.current);
     setValidationPulse((current) => ({ stageId: stepId, token: (current?.token || 0) + 1 }));
-    validationPulseTimerRef.current = window.setTimeout(() => setValidationPulse(null), VALIDATION_PULSE_TOTAL_MS + 100);
+    validationPulseTimerRef.current = window.setTimeout(
+      () => setValidationPulse(null),
+      VALIDATION_PULSE_SECONDS * VALIDATION_PULSE_REPETITIONS * 1000 + 100
+    );
   };
   const analyzeStep = (step, followingStep) => {
     if (!step || anyActionWorking) {
@@ -1326,9 +1441,9 @@ function App() {
     }
     const clickedIndex = workflowSteps.findIndex((candidate) => candidate.id === step.id);
     if (!isNarrowScreen && clickedIndex === displayedStepIndex + 1) {
-      setActiveTab(step.id);
+      transitionToStage(step.id);
     } else if (isNarrowScreen && clickedIndex !== activeStepIndex) {
-      setActiveTab(step.id);
+      transitionToStage(step.id);
     }
     setStageWorking({ stageId: step.id, action: 'generate' });
     setExpandedArtifact(true);
@@ -1441,7 +1556,7 @@ function App() {
     }));
     setIsAdvancing(true);
     window.setTimeout(() => {
-      setActiveTab(nextStep.id);
+      transitionToStage(nextStep.id);
       setExpandedArtifact(false);
       setIsAdvancing(false);
     }, 1050);
@@ -1830,9 +1945,10 @@ function App() {
       className="app"
       data-theme={theme}
       style={{
-        '--stage-transition': `${transitionSpeed}s`,
-        '--stage-navigation-transition': `${transitionSpeed}s`,
-        '--validation-pulse-cycle': `${VALIDATION_PULSE_CYCLE_SECONDS}s`,
+        '--stage-transition': `${stageMotion.totalSeconds}s`,
+        '--stage-navigation-transition': `${stageMotion.totalSeconds}s`,
+        '--stage-motion-easing': linearTimingSupported ? stageMotion.easing : stageMotion.fallbackEasing,
+        '--validation-pulse-cycle': `${VALIDATION_PULSE_SECONDS}s`,
         '--validation-pulse-iterations': VALIDATION_PULSE_REPETITIONS,
       }}
     >
@@ -1966,18 +2082,6 @@ function App() {
                 { value: 'light', label: t.lightIcon, title: t.light },
                 { value: 'dark', label: t.darkIcon, title: t.dark },
               ]}
-            />
-          </div>
-          <div className="drawer-setting-row">
-            <span>{t.transitionSpeed || (locale === 'ru' ? '\u0421\u043a\u043e\u0440\u043e\u0441\u0442\u044c \u044d\u0444\u0444\u0435\u043a\u0442\u043e\u0432' : 'Visual speed')}</span>
-            <StepSlider
-              id="transition-speed"
-              label={t.transitionSpeed || (locale === 'ru' ? '\u0421\u043a\u043e\u0440\u043e\u0441\u0442\u044c \u044d\u0444\u0444\u0435\u043a\u0442\u043e\u0432' : 'Visual speed')}
-              value={transitionSpeed}
-              onChange={setTransitionSpeed}
-              steps={TRANSITION_SPEED_STEPS}
-              formatValue={(value) => `${value.toFixed(1)}s`}
-              ariaValueText={(value) => `${value.toFixed(1)} seconds`}
             />
           </div>
           <div className="drawer-setting-row">

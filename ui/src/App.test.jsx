@@ -1,14 +1,124 @@
 import React from 'react';
+import { readFileSync } from 'node:fs';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, it, beforeEach, afterEach, expect, vi } from 'vitest';
 import axios from 'axios';
-import App from './App';
+import App, { createStageMotion, FOLD_LAYOUT_QUERY, STAGE_MOTION, supportsLinearTimingFunction } from './App';
+
+const appCss = readFileSync('src/App.css', 'utf8');
 
 vi.mock('axios', () => ({
   default: {
     post: vi.fn(),
   },
 }));
+
+describe('three-phase stage motion', () => {
+  it('keeps the configured stage duration when reduced motion is requested', () => {
+    const reducedMotionRules = appCss.slice(
+      appCss.indexOf('@media (prefers-reduced-motion: reduce)'),
+      appCss.indexOf('.app-header')
+    );
+
+    expect(reducedMotionRules).toContain('.app .stage-train');
+    expect(reducedMotionRules).toContain(
+      'transition-duration: var(--stage-navigation-transition, 1s) !important;'
+    );
+    expect(reducedMotionRules).not.toMatch(/\.stage-train[\s\S]*?transition-duration:\s*1ms/);
+  });
+
+  it('uses 0.7s and 15% for each edge of the default 3s motion', () => {
+    expect(STAGE_MOTION.totalSeconds).toBe(3);
+    expect(STAGE_MOTION.edgeSeconds).toBe(0.7);
+    expect(STAGE_MOTION.edgePathPercent).toBe(15);
+    expect(STAGE_MOTION.progressAt(0)).toBeCloseTo(0, 8);
+    expect(STAGE_MOTION.progressAt(0.7 / 3)).toBeCloseTo(0.15, 8);
+    expect(STAGE_MOTION.progressAt(2.3 / 3)).toBeCloseTo(0.85, 8);
+    expect(STAGE_MOTION.progressAt(1)).toBeCloseTo(1, 8);
+  });
+
+  it('generates a valid monotonic sampled CSS timing function', () => {
+    expect(STAGE_MOTION.easing.startsWith('linear(')).toBe(true);
+    expect(STAGE_MOTION.easing).toMatch(/^linear\((?:\d(?:\.\d+)? \d+(?:\.\d+)?%)(?:, \d(?:\.\d+)? \d+(?:\.\d+)?%)*\)$/);
+    expect(STAGE_MOTION.easing).not.toMatch(/linear\([^,]*%\s+\d/);
+    const positions = Array.from({ length: 301 }, (_, index) => STAGE_MOTION.progressAt(index / 300));
+    expect(positions.every((value, index) => index === 0 || value >= positions[index - 1])).toBe(true);
+  });
+
+  it('falls back safely when the middle would be too short or path settings are invalid', () => {
+    const shortMiddle = createStageMotion({ totalSeconds: 1.5, edgeSeconds: 0.7, edgePathPercent: 10 });
+    const invalidPath = createStageMotion({ totalSeconds: 3, edgeSeconds: 0.7, edgePathPercent: 60 });
+    expect(shortMiddle.totalSeconds).toBe(3);
+    expect(shortMiddle.edgeSeconds).toBe(0.7);
+    expect(invalidPath.edgePathPercent).toBe(15);
+  });
+
+  it('keeps the configured 15% edge target for an adjacent jump', () => {
+    const distance = 1;
+    const motion = createStageMotion(undefined, distance);
+    expect(motion.progressAt(0.7 / 3) * distance).toBeCloseTo(0.15, 8);
+    expect((1 - motion.progressAt(2.3 / 3)) * distance).toBeCloseTo(0.15, 8);
+    expect(motion.progressAt(1) * distance).toBeCloseTo(distance, 8);
+  });
+
+  it.each([3, 6])('softens the edge target when distance %i would otherwise require a speed jump', (distance) => {
+    const motion = createStageMotion(undefined, distance);
+    expect(motion.progressAt(0.7 / 3) * distance).toBeGreaterThan(0.15);
+    expect(motion.progressAt(0.7 / 3)).toBeCloseTo(motion.effectiveEdgePath, 8);
+    expect(motion.progressAt(1)).toBe(1);
+  });
+
+  it('falls back to one stage for invalid distances', () => {
+    for (const distance of [0, -2, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const motion = createStageMotion(undefined, distance);
+      expect(motion.distanceInStages).toBe(1);
+      expect(motion.easing).toBe(STAGE_MOTION.easing);
+    }
+  });
+
+  it.each([1, 3, 6])('produces valid monotonic CSS linear() for distance %i', (distance) => {
+    const motion = createStageMotion(undefined, distance);
+    expect(motion.easing).toMatch(/^linear\((?:\d(?:\.\d+)? \d+(?:\.\d+)?%)(?:, \d(?:\.\d+)? \d+(?:\.\d+)?%)*\)$/);
+    const positions = Array.from({ length: 301 }, (_, index) => motion.progressAt(index / 300));
+    expect(positions.every((value, index) => index === 0 || value >= positions[index - 1])).toBe(true);
+  });
+
+  it('starts a six-stage jump visibly without a run of zero stops', () => {
+    const motion = createStageMotion(undefined, 6);
+    const at100ms = motion.progressAt(0.1 / motion.totalSeconds) * 6;
+    const at300ms = motion.progressAt(0.3 / motion.totalSeconds) * 6;
+    expect(at100ms).toBeGreaterThan(0.005);
+    expect(at300ms).toBeGreaterThan(at100ms);
+    expect(at300ms).toBeLessThan(0.15);
+    expect((motion.easing.match(/0\.00000 /g) || [])).toHaveLength(1);
+  });
+
+  it.each([1, 6])('has no velocity jump at either edge boundary for distance %i', (distance) => {
+    const motion = createStageMotion(undefined, distance);
+    const boundary = motion.edgeSeconds / motion.totalSeconds;
+    const delta = 0.0001;
+    const startLeft = (motion.progressAt(boundary) - motion.progressAt(boundary - delta)) / delta;
+    const startRight = (motion.progressAt(boundary + delta) - motion.progressAt(boundary)) / delta;
+    const finishLeft = (motion.progressAt(1 - boundary) - motion.progressAt(1 - boundary - delta)) / delta;
+    const finishRight = (motion.progressAt(1 - boundary + delta) - motion.progressAt(1 - boundary)) / delta;
+
+    expect(Math.abs(startLeft - startRight)).toBeLessThan(0.002);
+    expect(Math.abs(finishLeft - finishRight)).toBeLessThan(0.002);
+  });
+
+  it.each([1, 6])('is symmetric from departure to arrival for distance %i', (distance) => {
+    const motion = createStageMotion(undefined, distance);
+    for (let index = 0; index <= 100; index += 1) {
+      const time = index / 100;
+      expect(motion.progressAt(time) + motion.progressAt(1 - time)).toBeCloseTo(1, 8);
+    }
+  });
+
+  it('provides a safe easing when CSS linear() is unsupported', () => {
+    expect(supportsLinearTimingFunction({ supports: () => false })).toBe(false);
+    expect(STAGE_MOTION.fallbackEasing).toBe('cubic-bezier(0.42, 0, 0.58, 1)');
+  });
+});
 
 describe('App', () => {
   beforeEach(() => {
@@ -98,15 +208,71 @@ describe('App', () => {
     expect(slider.value).toBe('0');
     fireEvent.change(slider, { target: { value: '3' } });
 
-    expect(document.documentElement.style.getPropertyValue('--mobile-font-scale')).toBe('1.15');
-    expect(window.localStorage.getItem('ai-pdlc-mobile-font-scale')).toBe('115');
-    expect(screen.getByText('115%')).toBeTruthy();
+    expect(document.documentElement.style.getPropertyValue('--mobile-font-scale')).toBe('1.3');
+    expect(window.localStorage.getItem('ai-pdlc-mobile-font-scale')).toBe('130');
+    expect(screen.getByText('130%')).toBeTruthy();
   });
 
   it('falls back to the default mobile font scale for invalid stored data', () => {
     window.localStorage.setItem('ai-pdlc-mobile-font-scale', '999');
     render(<App />);
     expect(document.documentElement.style.getPropertyValue('--mobile-font-scale')).toBe('1');
+  });
+
+  it('uses fixed code defaults for stage sliding and hides motion controls', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    const app = document.querySelector('.app');
+    expect(app.style.getPropertyValue('--stage-motion-easing')).toBe(STAGE_MOTION.easing);
+    expect(app.style.getPropertyValue('--stage-transition')).toBe('3s');
+    expect(app.style.getPropertyValue('--stage-navigation-transition')).toBe('3s');
+    expect(screen.queryByRole('combobox', { name: 'Sliding profile' })).toBeNull();
+    expect(screen.queryByRole('slider', { name: 'Sliding duration' })).toBeNull();
+  });
+
+  it('uses the same distance-aware curve for forward and backward direct jumps', () => {
+    render(<App />);
+    const app = document.querySelector('.app');
+    const tabs = () => document.querySelectorAll('.nav-top .nav-item');
+
+    fireEvent.click(tabs()[6]);
+    const forward = app.style.getPropertyValue('--stage-motion-easing');
+    // Desktop keeps Testing + Release visible as the terminal pair, so its
+    // carousel physically moves five card intervals for this six-stage jump.
+    expect(forward).toBe(createStageMotion(undefined, 5).easing);
+
+    fireEvent.click(tabs()[0]);
+    const backward = app.style.getPropertyValue('--stage-motion-easing');
+    expect(backward).toBe(forward);
+  });
+
+  it('keeps adjacent tab navigation on the original one-stage curve', () => {
+    render(<App />);
+    fireEvent.click(document.querySelectorAll('.nav-top .nav-item')[1]);
+    expect(document.querySelector('.app').style.getPropertyValue('--stage-motion-easing')).toBe(STAGE_MOTION.easing);
+  });
+
+  it('ignores legacy stored sliding settings', () => {
+    window.localStorage.setItem('ai-pdlc-motion-profile', 'fastStart');
+    window.localStorage.setItem('ai-pdlc-transition-speed', '1');
+    render(<App />);
+    const app = document.querySelector('.app');
+    expect(app.style.getPropertyValue('--stage-motion-easing')).toBe(STAGE_MOTION.easing);
+    expect(app.style.getPropertyValue('--stage-transition')).toBe('3s');
+    expect(app.style.getPropertyValue('--stage-navigation-transition')).toBe('3s');
+    expect(window.localStorage.getItem('ai-pdlc-motion-profile')).toBe('fastStart');
+    expect(window.localStorage.getItem('ai-pdlc-transition-speed')).toBe('1');
+  });
+
+  it('keeps settings concise and does not render explanatory helper copy', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.queryByText(/Generated artifact content is not translated automatically/)).toBeNull();
+    expect(screen.queryByText(/without changing workflow data/)).toBeNull();
+    expect(screen.queryByText(/Desktop text is unchanged/)).toBeNull();
+    expect(screen.getByRole('slider', { name: 'Phone and tablet font size' })).toBeTruthy();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^(en|ru|Light|Dark)$/ })).toHaveLength(4);
   });
 
   it('falls back to 100% for a stored scale below the supported range', () => {
@@ -122,7 +288,7 @@ describe('App', () => {
     const app = document.querySelector('.app');
     expect(screen.queryByRole('slider', { name: 'Field highlight duration' })).toBeNull();
     expect(screen.queryByRole('slider', { name: 'Field highlight repeats' })).toBeNull();
-    expect(app.style.getPropertyValue('--validation-pulse-cycle')).toBe('4s');
+    expect(app.style.getPropertyValue('--validation-pulse-cycle')).toBe('2s');
     expect(app.style.getPropertyValue('--validation-pulse-iterations')).toBe('3');
     expect(window.localStorage.getItem('ai-pdlc-field-highlight-duration')).toBeNull();
     expect(window.localStorage.getItem('ai-pdlc-field-highlight-repeats')).toBeNull();
@@ -134,7 +300,7 @@ describe('App', () => {
     render(<App />);
 
     const app = document.querySelector('.app');
-    expect(app.style.getPropertyValue('--validation-pulse-cycle')).toBe('4s');
+    expect(app.style.getPropertyValue('--validation-pulse-cycle')).toBe('2s');
     expect(app.style.getPropertyValue('--validation-pulse-iterations')).toBe('3');
     expect(window.localStorage.getItem('ai-pdlc-field-highlight-duration')).toBe('9');
     expect(window.localStorage.getItem('ai-pdlc-field-highlight-repeats')).toBe('0');
@@ -147,7 +313,7 @@ describe('App', () => {
     fireEvent.click(generateButton);
 
     expect(document.querySelector('textarea.validation-pulse')).toBeTruthy();
-    act(() => vi.advanceTimersByTime(12000));
+    act(() => vi.advanceTimersByTime(6000));
     expect(document.querySelector('textarea.validation-pulse')).toBeTruthy();
     act(() => vi.advanceTimersByTime(101));
     expect(document.querySelector('textarea.validation-pulse')).toBeNull();
@@ -322,6 +488,56 @@ describe('App', () => {
     });
   });
 
+  it('uses the shared Fold query and one full-width panel on an unfolded primary-touch viewport', async () => {
+    const listeners = new Set();
+    const media = {
+      matches: true,
+      media: FOLD_LAYOUT_QUERY,
+      addEventListener: vi.fn((event, listener) => listeners.add(listener)),
+      removeEventListener: vi.fn((event, listener) => listeners.delete(listener)),
+    };
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn((query) => {
+      expect(query).toBe(
+        '(max-width: 920px), (min-width: 921px) and (max-width: 1180px) and (hover: none) and (pointer: coarse)'
+      );
+      return media;
+    });
+
+    const { unmount } = render(<App />);
+    await waitFor(() => {
+      expect(document.querySelector('.stage-train')?.style.getPropertyValue('--stage-visible')).toBe('1');
+      expect(document.querySelector('.stage-slide.stage-next')?.getAttribute('aria-hidden')).toBe('true');
+    });
+
+    unmount();
+    expect(media.removeEventListener).toHaveBeenCalled();
+    window.matchMedia = originalMatchMedia;
+  });
+
+  it('keeps two carousel panels at the same medium width without primary touch', async () => {
+    const media = {
+      matches: false,
+      media: FOLD_LAYOUT_QUERY,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn((query) => {
+      expect(query).toBe(FOLD_LAYOUT_QUERY);
+      return media;
+    });
+
+    const { unmount } = render(<App />);
+    await waitFor(() => {
+      expect(document.querySelector('.stage-train')?.style.getPropertyValue('--stage-visible')).toBe('2');
+      expect(document.querySelector('.stage-slide.stage-next')?.getAttribute('aria-hidden')).toBe('false');
+    });
+
+    unmount();
+    window.matchMedia = originalMatchMedia;
+  });
+
   it('moves stages with a dominant horizontal swipe on phones', async () => {
     render(<App />);
     await screen.findByText('API online');
@@ -413,13 +629,11 @@ describe('App', () => {
     expect(screen.getByText(/Production approval is still required/)).toBeTruthy();
   });
 
-  it('uses the visual speed for carousel and metrics motion', () => {
+  it('uses the fixed code speed for carousel and metrics motion', () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    fireEvent.change(screen.getByRole('slider', { name: 'Visual speed' }), { target: { value: '0' } });
     const app = document.querySelector('.app');
-    expect(app.style.getPropertyValue('--stage-transition')).toBe('1s');
-    expect(app.style.getPropertyValue('--stage-navigation-transition')).toBe('1s');
+    expect(app.style.getPropertyValue('--stage-transition')).toBe('3s');
+    expect(app.style.getPropertyValue('--stage-navigation-transition')).toBe('3s');
   });
 
   it('renders localized role-first agent headings without changing tabs', () => {
