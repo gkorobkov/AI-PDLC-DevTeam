@@ -138,7 +138,7 @@ describe('App', () => {
 
   it('renders the app header', async () => {
     render(<App />);
-    const header = await screen.findByText('AI PDLC Development Team Platform');
+    const header = await screen.findByText('AI PDLC Development Team');
     expect(header).toBeTruthy();
   });
 
@@ -643,6 +643,6 @@ describe('App', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'ru' })[0]);
     expect(screen.getByText('Агент бизнес-идеи')).toBeTruthy();
     expect(screen.getByText('Агент требований')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: /\d\s+Бизнес идея/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /Бизнес идея/ }).length).toBeGreaterThan(0);
   });
 });

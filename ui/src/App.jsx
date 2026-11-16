@@ -117,9 +117,10 @@ export function supportsLinearTimingFunction(cssApi = globalThis.CSS) {
 
 export const STAGE_MOTION = createStageMotion();
 
-
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import './App.css';
+import { APP_ICONS, getSectionIcon } from './icons';
+import EmojiIcon from './components/EmojiIcon';
 import RequirementAnalyzer from './components/RequirementAnalyzer';
 import LLMLimits from './components/LLMLimits';
 import Navigation from './components/Navigation';
@@ -647,7 +648,7 @@ function MetricsDemoPanel({ locale }) {
         <div className="metrics-demo-header">
           <div>
             <p className="eyebrow">{copy.period}</p>
-            <h2>{copy.title}</h2>
+            <h2 className="icon-label"><EmojiIcon icon={APP_ICONS.metricsDashboard} />{copy.title}</h2>
             <p>{copy.subtitle}</p>
           </div>
           <span className="metrics-demo-badge">DEMO</span>
@@ -1281,8 +1282,6 @@ function App() {
     activeNavigationItem?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest', inline: 'center' });
   }, [activeTab]);
 
-  const iconSrc = theme === 'dark' ? '/ai_pdlc_team_icon.svg' : '/ai_pdlc_icon_light.svg';
-  const headerBotIconSrc = '/favicon.svg';
   const statusText = apiStatus === 'ok' ? t.apiConnected : apiStatus === 'error' ? t.apiError : t.checking;
   const transitionToStage = (stepId) => {
     const fromIndex = workflowSteps.findIndex((step) => step.id === activeTabRef.current);
@@ -1623,7 +1622,7 @@ function App() {
         <div className="stage-card current-stage-card">
           <div className="stage-agent-strip">
             <div className="stage-agent-copy">
-              <strong>{getAgentPanelTitle(step.id, locale)}</strong>
+              <strong className="icon-label"><EmojiIcon icon={getSectionIcon(step.id)} />{getAgentPanelTitle(step.id, locale)}</strong>
               <span>{step.caption}</span>
             </div>
           </div>
@@ -1680,7 +1679,7 @@ function App() {
         <div className={`stage-card next-stage-card ${followingArtifact ? 'is-ready' : 'is-awaiting'}`}>
           <div className="stage-agent-strip">
             <div className="stage-agent-copy">
-              <strong>{followingStep ? getAgentPanelTitle(followingStep.id, locale) : slideText.finalTitle}</strong>
+              <strong className="icon-label"><EmojiIcon icon={followingStep ? getSectionIcon(followingStep.id) : APP_ICONS.devOpsAgent} />{followingStep ? getAgentPanelTitle(followingStep.id, locale) : slideText.finalTitle}</strong>
               <span>{followingStep ? followingStep.caption : slideText.finalDescription}</span>
             </div>
           </div>
@@ -1819,7 +1818,7 @@ function App() {
       <section className="stage-card stage-panel-card" aria-label={step.label}>
         <div className="stage-agent-strip">
           <div className="stage-agent-copy">
-            <strong>{getAgentPanelTitle(step.id, locale)}</strong>
+            <strong className="icon-label"><EmojiIcon icon={getSectionIcon(step.id)} />{getAgentPanelTitle(step.id, locale)}</strong>
           </div>
           {step.id === 'business-idea' ? (
             <div className="panel-context-actions use-case-group">
@@ -1979,16 +1978,12 @@ function App() {
           <span />
         </button>
 
-        <img src={headerBotIconSrc} alt="" className="app-brand-icon" aria-hidden="true" />
-
         <div className="app-brand-copy">
-          <h1>AI PDLC Development Team Platform</h1>
+          <h1><EmojiIcon icon={APP_ICONS.app} /> AI PDLC Development Team</h1>
           <p>
             <span>v{APP_VERSION}</span>
           </p>
         </div>
-
-        <img src={iconSrc} alt="" className="app-brand-icon app-brand-team-icon" aria-hidden="true" />
 
         <div className="header-spacer" />
 
@@ -2050,7 +2045,7 @@ function App() {
             &times;
           </button>
           <div className="drawer-logo">
-            <img src={iconSrc} alt="" className="drawer-logo-icon" aria-hidden="true" />
+            <EmojiIcon icon={APP_ICONS.app} className="drawer-logo-icon" />
             <div>
               <strong>{t.menu}</strong>
               <span>v{APP_VERSION}</span>

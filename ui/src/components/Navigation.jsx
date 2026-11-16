@@ -1,4 +1,6 @@
 import React from 'react';
+import { APP_ICONS, getSectionIcon } from '../icons';
+import EmojiIcon from './EmojiIcon';
 
 function Navigation({
   activeTab,
@@ -22,7 +24,7 @@ function Navigation({
 
   return (
     <nav className={`nav nav-${variant}`} aria-label="PDLC workflow steps">
-      {tabs.map((tab, index) => {
+      {tabs.map((tab) => {
         const isActive = activeTab === tab.id;
         return (
         <button
@@ -32,7 +34,7 @@ function Navigation({
           onClick={() => setActiveTab(tab.id)}
           aria-current={isActive ? 'step' : undefined}
         >
-          <span className="nav-step-index">{index + 1}</span>
+          <EmojiIcon icon={getSectionIcon(tab.id)} />
           <span className="nav-step-copy">
             <span>{tab.label}</span>
           </span>
@@ -47,7 +49,7 @@ function Navigation({
           onClick={onToggleMetrics}
           aria-pressed={metricsOpen}
         >
-          <span className="nav-metrics-icon" aria-hidden="true">M</span>
+          <EmojiIcon icon={APP_ICONS.metricsDashboard} />
           <span className="nav-step-copy">
             <span>{metricsLabel}</span>
           </span>

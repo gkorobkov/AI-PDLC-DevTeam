@@ -1,3 +1,5 @@
+import { APP_ICONS } from '../icons';
+import EmojiIcon from './EmojiIcon';
 import React, { useState } from 'react';
 import axios from 'axios';
 
@@ -209,7 +211,7 @@ function RequirementAnalyzer({
       <form className="input-panel" onSubmit={handleSubmit}>
         <div className="stage-agent-strip">
           <div className="stage-agent-copy">
-            <strong>{labels.title}</strong>
+            <strong className="icon-label"><EmojiIcon icon={APP_ICONS.requirementAnalyst} />{labels.title}</strong>
             <span>{labels.emptyText}</span>
           </div>
           <span className={`stage-status ${businessIdea.trim() ? 'idle' : 'attention'}`}>
@@ -336,7 +338,7 @@ function RequirementAnalyzer({
                 <h3>{labels.agentPipelineTitle}</h3>
                 <div className="agent-flow">
                   <div className="agent-card">
-                    <strong>{labels.agentDeveloper}</strong>
+                    <strong className="icon-label"><EmojiIcon icon={APP_ICONS.implementationAgent} />{labels.agentDeveloper}</strong>
                     <p>{labels.agentDeveloperHint}</p>
                     {!requirementConfirmed ? (
                       <button
@@ -351,7 +353,7 @@ function RequirementAnalyzer({
                     )}
                   </div>
                   <div className="agent-card">
-                    <strong>{labels.agentTester}</strong>
+                    <strong className="icon-label"><EmojiIcon icon={APP_ICONS.qaAgent} />{labels.agentTester}</strong>
                     <p>{labels.agentTesterHint}</p>
                     {requirementConfirmed && !developerConfirmed ? (
                       <button

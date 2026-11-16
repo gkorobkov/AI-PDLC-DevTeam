@@ -245,6 +245,26 @@ input:focus-visible {
   transition: opacity 180ms ease, background 240ms ease;
 }
 
+.emoji-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 1.4em;
+  line-height: 1.4;
+  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+  font-weight: normal;
+  vertical-align: middle;
+}
+
+.icon-label {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .app-brand-copy {
   display: flex;
   align-items: baseline;

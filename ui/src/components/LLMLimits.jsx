@@ -1,3 +1,5 @@
+import { APP_ICONS } from '../icons';
+import EmojiIcon from './EmojiIcon';
 import React, { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 
@@ -137,7 +139,7 @@ function LLMLimits({ labels }) {
         <div className="panel-heading">
           <div>
             <p className="eyebrow">{labels.eyebrow}</p>
-            <h2>{labels.title}</h2>
+            <h2 className="icon-label"><EmojiIcon icon={APP_ICONS.guardrails} />{labels.title}</h2>
           </div>
           <button type="button" className="btn btn-secondary compact" onClick={loadLimits} disabled={loading}>
             {loading ? labels.refreshing : labels.refresh}
