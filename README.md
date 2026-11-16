@@ -1,3 +1,130 @@
+# Backend MVP: Multi-Agent PDLC, Tools и RAG
+
+Актуальная реализация расширяет существующие FastAPI `app/` и React/Vite `ui/`.
+Архитектура: [AI_PDLC_Platform_Architecture.md](docs/architecture/AI_PDLC_Platform_Architecture.md).
+Используется **один PostgreSQL с pgvector**, без Qdrant и отдельной очереди.
+Разделы ниже этого руководства содержат исходную концепцию и исторический roadmap;
+для запуска нового MVP используйте команды этого раздела.
+
+## Быстрый запуск (PowerShell, Docker Desktop)
+
+```powershell
+# .env необязателен для Mock; существующий .env перезаписывать не нужно.
+$env:PLATFORM_MODE = 'mock'
+docker compose -p pdlc-mvp up --build -d
+docker compose -p pdlc-mvp ps
+Invoke-RestMethod http://localhost:8000/health
+```
+
+UI: http://localhost:3000, OpenAPI: http://localhost:8000/docs.
+Откройте «Серверные AI-сценарии и история запусков» под текущими этапами.
+Выберите сценарий, введите запрос и подтвердите генерацию черновиков.
+Режим MOCK/REAL, шаг, артефакты, исходный код и источники показаны в результатах.
+Кнопка «Обновить историю» загружает сохранённые запуски, выбор строки открывает их.
+Существующая карусель остаётся редактором демонстрационных артефактов; новый
+backend запускается явной кнопкой рабочей области. Кнопка импорта переносит
+текущую бизнес-идею в запрос, когда в первом этапе есть введённый текст.
+
+```powershell
+# Workflow: пять агентов, включая генерацию исходного кода
+$body = @{ prompt = 'Create a Python FastAPI endpoint to list development tasks' } | ConvertTo-Json
+$run = Invoke-RestMethod http://localhost:8000/api/runs -Method Post -ContentType application/json -Body $body
+Invoke-RestMethod "http://localhost:8000/api/runs/$($run.run_id)"
+Invoke-RestMethod "http://localhost:8000/api/runs/$($run.run_id)/artifacts"
+
+# Tool Agent самостоятельно выбирает get_tasks
+$body = @{ prompt = 'Which tasks are in progress?' } | ConvertTo-Json
+$run = Invoke-RestMethod http://localhost:8000/api/tools/query -Method Post -ContentType application/json -Body $body
+Invoke-RestMethod "http://localhost:8000/api/runs/$($run.run_id)"
+
+# Knowledge Agent: ответ и источники из knowledge/*.md
+$body = @{ prompt = 'What are the coding and testing standards?' } | ConvertTo-Json
+$run = Invoke-RestMethod http://localhost:8000/api/knowledge/ask -Method Post -ContentType application/json -Body $body
+Invoke-RestMethod "http://localhost:8000/api/runs/$($run.run_id)"
+Invoke-RestMethod http://localhost:8000/api/runs
+```
+
+Все три POST возвращают **202**; повторяйте GET до completed/failed/interrupted.
+Артефакты доступны по мере выполнения. Ограничение executor возвращает 429.
+Сгенерированный код **не исполняется и не применяется**. Каждый результат требует
+проверки человеком. Mock — синтетическая проверка интеграции, не реальный LLM.
+
+## Real LLM и embeddings
+
+Задайте в `.env` или environment (ключи не коммитить):
+
+```dotenv
+PLATFORM_MODE=real
+LLM_API_BASE_URL=https://api.openai.com/v1
+LLM_MODEL=gpt-4o-mini
+LLM_API_KEY=your-key
+LLM_TIMEOUT=60
+LLM_MAX_TOKENS=4096
+EMBEDDING_API_BASE_URL=https://api.openai.com/v1
+EMBEDDING_API_KEY=your-embedding-key
+PLATFORM_EMBEDDING_MODEL=text-embedding-3-small
+PLATFORM_EMBEDDING_DIMENSION=1536
+```
+
+Можно использовать другой OpenAI-compatible URL и модель с JSON output и tool
+calling. Embeddings могут использовать отдельный URL/key; пустые значения
+наследуют LLM URL/key. Real не переключается автоматически на Mock при ошибке.
+После смены режима/модели примените `docker compose -p pdlc-mvp up -d --force-recreate backend`.
+При первом запуске документы индексируются автоматически. Для повторной
+индексации изменённых Markdown перезапустите backend. Коллекции Mock и Real
+разделены, как и коллекции разных embedding моделей/размерностей.
+
+## Локальная разработка и тесты
+
+Python 3.13, Node.js 22+, Docker Desktop:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+docker compose -p pdlc-mvp up -d postgres
+$env:DATABASE_URL = 'postgresql://pdlc:pdlc_local_only@127.0.0.1:55432/pdlc'
+$env:PLATFORM_MODE = 'mock'
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+# В другом терминале:
+npm ci --prefix ui
+npm start --prefix ui
+```
+
+```powershell
+# Один раз создайте отдельную тестовую БД; повторный createdb не нужен.
+docker compose -p pdlc-mvp exec -T postgres createdb -U pdlc pdlc_tests
+$env:PDLC_TEST_DATABASE_URL = 'postgresql://pdlc:pdlc_local_only@127.0.0.1:55432/pdlc_tests'
+# Старый smoke test не должен обращаться к внешнему LLM:
+$env:LLM_API_BASE_URL = 'http://127.0.0.1:1'
+$env:LLM_API_KEY = ''
+.\.venv\Scripts\python.exe -m pytest tests -q
+npm test --prefix ui
+npm run build --prefix ui
+```
+
+Без PDLC_TEST_DATABASE_URL интеграционные тесты пропускаются явно. Тесты
+используют настоящий PostgreSQL/pgvector и Mock LLM, проверяют checkpoints,
+исходный код, SQL-фильтр, tool calls, источники RAG, ошибки и ограничение очереди.
+Не указывайте корпоративную или production БД для тестов.
+
+## Эксплуатационные ограничения MVP
+
+Один backend process/uvicorn worker; ThreadPoolExecutor ограничен 2 workers и 8
+ожидающими задачами (PLATFORM_WORKERS/PLATFORM_QUEUE_SIZE). После аварийного
+перезапуска незавершённые запуски становятся interrupted: автоматического resume
+пока нет. История, checkpoints и артефакты остаются в Docker volume.
+`docker compose -p pdlc-mvp down` сохраняет данные; не используйте `down -v`, если
+нужна история. При graceful shutdown executor ожидает завершения задач.
+Seed содержит только 7 синтетических задач. Runtime без DATABASE_URL отключён,
+новые endpoints вернут 503; старые endpoints доступны. /health проверяет SELECT 1,
+но не делает платный запрос LLM; режим показывается в services.platform_mode.
+Без auth это локальный MVP, порты Compose опубликованы только на loopback.
+Изменение MVP_POSTGRES_PASSWORD после создания volume не меняет пароль в БД.
+
+---
+
+# Исходная концепция и исторический roadmap
+
 # Table of contents
 
 - [Project: AI PDLC Development Team](#project-ai-pdlc-development-team)

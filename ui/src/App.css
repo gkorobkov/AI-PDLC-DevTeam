@@ -257,6 +257,22 @@ input:focus-visible {
   vertical-align: middle;
 }
 
+.platform-workspace {
+  margin-top: 16px;
+  min-width: 0;
+}
+
+.platform-workspace summary { cursor: pointer; font-weight: 650; }
+.platform-workspace-body, .platform-form { display: grid; gap: 14px; min-width: 0; }
+.platform-workspace-body { padding-top: 14px; }
+.platform-form label { display: grid; gap: 6px; }
+.platform-form select, .platform-form textarea { width: 100%; min-width: 0; }
+.platform-form .platform-approval { display: flex; align-items: flex-start; }
+.platform-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.platform-results { min-width: 0; overflow-wrap: anywhere; }
+.platform-results pre { max-width: 100%; overflow-x: auto; padding: 12px; background: var(--bg); }
+.platform-answer { white-space: pre-wrap; }
+
 .icon-label {
   display: flex;
   align-items: center;
@@ -797,10 +813,17 @@ input:focus-visible {
 }
 
 .app-content {
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   padding: 8px;
   overflow: hidden;
 }
+
+.app-content > .stage-carousel { flex: 1 1 0; min-height: 0; }
+.app-content > .platform-workspace { display: block; flex: 0 0 auto; }
+.app-content > .platform-workspace[open] { flex: 1 1 0; overflow-y: auto; }
+.app-content:has(> .platform-workspace[open]) > .stage-carousel { display: none; }
 
 .workflow-slider {
   width: 100%;

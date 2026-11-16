@@ -23,6 +23,18 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_api_base_url: str = "https://openrouter.ai/api/v1"
     llm_limits_response_mode: str = "safe"
+    # New persistent runtime. Legacy endpoints retain their existing provider.
+    platform_mode: str = "real"
+    llm_timeout: float = 60
+    llm_max_tokens: int = 4096
+    platform_workers: int = 2
+    platform_queue_size: int = 8
+    platform_auto_ingest: bool = True
+    knowledge_path: str = "knowledge"
+    embedding_api_base_url: str = ""
+    embedding_api_key: str = ""
+    platform_embedding_model: str = "text-embedding-3-small"
+    platform_embedding_dimension: int = 1536
 
     # Database
     database_url: str = ""

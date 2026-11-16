@@ -124,6 +124,7 @@ import EmojiIcon from './components/EmojiIcon';
 import RequirementAnalyzer from './components/RequirementAnalyzer';
 import LLMLimits from './components/LLMLimits';
 import Navigation from './components/Navigation';
+import PlatformWorkspace from './components/PlatformWorkspace';
 
 export const FOLD_LAYOUT_QUERY = '(max-width: 920px), (min-width: 921px) and (max-width: 1180px) and (hover: none) and (pointer: coarse)';
 
@@ -2119,6 +2120,7 @@ function App() {
             ))}
           </div>
         </div>
+        <PlatformWorkspace locale={locale} initialPrompt={stageInputs['business-idea'] || ''} />
       </main>
 
       <div

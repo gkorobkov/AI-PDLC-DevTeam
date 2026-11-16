@@ -10,11 +10,12 @@ export default defineConfig({
   server: {
     port: 3000,
     proxy: {
-      '/health': 'http://localhost:8000',
-      '/status': 'http://localhost:8000',
-      '/test-llm': 'http://localhost:8000',
-      '/llm-limits': 'http://localhost:8000',
-      '/analyze-requirement': 'http://localhost:8000',
+      '/api': process.env.API_PROXY_TARGET || 'http://localhost:8000',
+      '/health': process.env.API_PROXY_TARGET || 'http://localhost:8000',
+      '/status': process.env.API_PROXY_TARGET || 'http://localhost:8000',
+      '/test-llm': process.env.API_PROXY_TARGET || 'http://localhost:8000',
+      '/llm-limits': process.env.API_PROXY_TARGET || 'http://localhost:8000',
+      '/analyze-requirement': process.env.API_PROXY_TARGET || 'http://localhost:8000',
     },
   },
   preview: {

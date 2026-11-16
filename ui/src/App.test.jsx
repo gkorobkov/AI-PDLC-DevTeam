@@ -271,7 +271,7 @@ describe('App', () => {
     expect(screen.queryByText(/without changing workflow data/)).toBeNull();
     expect(screen.queryByText(/Desktop text is unchanged/)).toBeNull();
     expect(screen.getByRole('slider', { name: 'Phone and tablet font size' })).toBeTruthy();
-    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(document.querySelector('.drawer select')).toBeNull();
     expect(screen.getAllByRole('button', { name: /^(en|ru|Light|Dark)$/ })).toHaveLength(4);
   });
 

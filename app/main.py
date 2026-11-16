@@ -2,7 +2,9 @@ import logging
 from contextlib import asynccontextmanager
 from datetime import datetime
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -14,6 +16,8 @@ from app.agents.requirement_analyst import (
 from app.config import settings
 from app.llm_client import LLMClient
 from app.orchestrator import AgentOrchestrator
+from app.platform.routes import router as platform_router
+from app.platform.runtime import Runtime
 
 # Configure logging
 logging.basicConfig(
@@ -37,7 +41,12 @@ async def lifespan(app: FastAPI):
     # Startup
     logger.info(f"Starting AI PDLC Backend (environment: {settings.environment})")
     logger.info(f"LLM Provider: {settings.llm_provider}, Model: {settings.llm_model}")
-    yield
+    app.state.platform = Runtime(settings) if settings.database_url else None
+    try:
+        yield
+    finally:
+        if app.state.platform:
+            app.state.platform.close()
     # Shutdown
     logger.info("Shutting down AI PDLC Backend")
 
@@ -48,6 +57,7 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan
 )
+app.include_router(platform_router)
 
 # Add CORS middleware
 app.add_middleware(
@@ -67,16 +77,26 @@ class HealthCheckResponse(BaseModel):
 
 # Health check endpoint
 @app.get("/health", response_model=HealthCheckResponse)
-async def health_check():
+def health_check(request: Request):
     """Check system health."""
+    runtime = getattr(request.app.state, 'platform', None)
+    database_status = 'not_configured'
+    if runtime:
+        try:
+            with runtime.repository.engine.connect() as connection:
+                connection.execute(text('SELECT 1'))
+            database_status = 'operational'
+        except Exception:
+            return JSONResponse(status_code=503, content={'status': 'degraded', 'services': {'database': 'unavailable'}})
     return HealthCheckResponse(
         status="healthy",
         environment=settings.environment,
         timestamp=datetime.now().isoformat(),
         services={
             "backend": "operational",
-            "database": "configured",
-            "llm": settings.llm_provider
+            "database": database_status,
+            "llm": settings.llm_provider,
+            "platform_mode": runtime.provider.mode if runtime else 'unavailable'
         }
     )
 
