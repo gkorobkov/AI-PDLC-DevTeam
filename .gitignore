@@ -47,6 +47,7 @@ yarn-error.log*
 .node_repl_history
 *.tgz
 .yarn-integrity
+.serena 
 
 # React
 build/

@@ -27,5 +27,7 @@ if "!DEPLOY_PATH!"=="" ( echo ERROR: DEPLOY_PATH not set in .env & exit /b 1 )
 echo Deploying to !DEPLOY_USER!@!DEPLOY_HOST!:!DEPLOY_PATH!
 echo Source: !BUILD_DIR!\
 
-ssh-copy-remote --user=!DEPLOY_USER! --server=!DEPLOY_HOST! --local_path="!BUILD_DIR!\" --remote_path="!DEPLOY_PATH!" --copy
+call ssh-copy-remote.cmd --user=!DEPLOY_USER! --server=!DEPLOY_HOST! --from="!BUILD_DIR!/" --to="!DEPLOY_PATH!" --copy
 if errorlevel 1 exit /b 1
+
+exit /b 0

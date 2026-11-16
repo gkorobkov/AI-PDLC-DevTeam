@@ -7,7 +7,7 @@ import Navigation from './components/Navigation';
 describe('PDLC visual identity', () => {
   it('maps stable workflow IDs to approved icons', () => {
     expect(['business-idea', 'requirements', 'architecture', 'development', 'testing', 'code-review', 'release'].map(getSectionIcon))
-      .toEqual(['🧩', '📋', '📐', '💻', '🧪', '🔍', '⚙️']);
+      .toEqual(['🤖', '📋', '📐', '💻', '🧪', '🔍', '⚙️']);
     expect(getSectionIcon('unknown')).toBe('');
     expect(APP_ICONS.metricsDashboard).toBe('📊');
     expect(APP_ICONS.guardrails).toBe('🛡️');

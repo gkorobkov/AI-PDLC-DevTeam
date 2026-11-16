@@ -1,6 +1,6 @@
 // Visual identity only: technical IDs and API values remain unchanged.
 export const APP_ICONS = Object.freeze({
-  app: '🧩',
+  app: '🤖',
   requirementAnalyst: '📋',
   solutionArchitect: '📐',
   implementationAgent: '💻',
