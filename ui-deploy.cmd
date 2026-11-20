@@ -3,7 +3,7 @@ setlocal enabledelayedexpansion
 
 set ROOT=%~dp0
 set ENV_FILE=!ROOT!.env
-set BUILD_DIR=!ROOT!.build\ui
+set BUILD_DIR=!ROOT!ui\dist
 
 if not exist "!ENV_FILE!" (
     echo ERROR: .env file not found: !ENV_FILE!
@@ -27,7 +27,9 @@ if "!DEPLOY_PATH!"=="" ( echo ERROR: DEPLOY_PATH not set in .env & exit /b 1 )
 echo Deploying to !DEPLOY_USER!@!DEPLOY_HOST!:!DEPLOY_PATH!
 echo Source: !BUILD_DIR!\
 
-call ssh-copy-remote.cmd --user=!DEPLOY_USER! --server=!DEPLOY_HOST! --from="!BUILD_DIR!/" --to="!DEPLOY_PATH!" --copy
+rem The helper uses rsync: unchanged files are retained, remote-only files removed.
+
+call ssh-copy-remote.cmd --user=!DEPLOY_USER! --server=!DEPLOY_HOST! --from="!BUILD_DIR!/" --to="!DEPLOY_PATH!" --remote_full_sync_delete
 if errorlevel 1 exit /b 1
 
 exit /b 0

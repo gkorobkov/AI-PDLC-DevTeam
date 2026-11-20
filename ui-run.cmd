@@ -2,7 +2,7 @@
 setlocal
 
 set ROOT=%~dp0
-set BUILD_DIR=%ROOT%.build\ui
+set BUILD_DIR=%ROOT%ui\dist
 
 if "%~1"=="" goto run_dev
 if /i "%~1"=="--build-preview" goto run_build_preview
@@ -31,4 +31,4 @@ if not exist "%BUILD_DIR%\index.html" (
     exit /b 1
 )
 
-start "AI-PDLC UI Build Preview :3001" cmd /k "npm run preview --prefix ""%ROOT%ui"" -- --port 3001 --outDir ""../.build/ui"""
+start "AI-PDLC UI Build Preview :3001" cmd /k "npm run preview --prefix ""%ROOT%ui"" -- --port 3001"

@@ -12,6 +12,6 @@ exit /b %errorlevel%
 
 :help
 echo Usage: ui-build-deploy.cmd [build options]
-echo Builds the React UI, then deploys .build\ui using .env settings.
+echo Builds the React UI, then deploys ui\dist using .env settings.
 call "%~dp0ui-build.cmd" --help
 exit /b 0

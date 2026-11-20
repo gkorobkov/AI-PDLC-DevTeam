@@ -309,6 +309,9 @@ describe('App', () => {
   it('keeps validation active for duration times repeats and then cleans it up', () => {
     vi.useFakeTimers();
     render(<App />);
+    document.querySelectorAll('.stage-slide.stage-current textarea').forEach((field) => {
+      fireEvent.change(field, { target: { value: '' } });
+    });
     const generateButton = document.querySelector('.stage-slide.stage-current .flow-generate');
     fireEvent.click(generateButton);
 
@@ -342,6 +345,9 @@ describe('App', () => {
 
   it('explains why generation cannot start when current-stage data is missing', () => {
     render(<App />);
+    document.querySelectorAll('.stage-slide.stage-current textarea').forEach((field) => {
+      fireEvent.change(field, { target: { value: '' } });
+    });
     const generateButton = document.querySelector('.stage-slide.stage-current .flow-generate');
 
     expect(generateButton?.getAttribute('aria-disabled')).toBe('true');
@@ -353,6 +359,9 @@ describe('App', () => {
 
   it('pulses only empty fields in the clicked current-stage block', () => {
     render(<App />);
+    document.querySelectorAll('.stage-slide.stage-current textarea').forEach((field) => {
+      fireEvent.change(field, { target: { value: '' } });
+    });
     const generateButton = document.querySelector('.stage-slide.stage-current .flow-generate');
     fireEvent.click(generateButton);
 
@@ -362,6 +371,9 @@ describe('App', () => {
 
   it('treats whitespace-only fields as empty and restarts validation on repeated clicks', () => {
     render(<App />);
+    document.querySelectorAll('.stage-slide.stage-current textarea').forEach((field) => {
+      fireEvent.change(field, { target: { value: '' } });
+    });
     const currentSlide = document.querySelector('.stage-slide.stage-current');
     const generateButton = currentSlide.querySelector('.flow-generate');
     fireEvent.change(currentSlide.querySelector('textarea'), { target: { value: ' \n  ' } });

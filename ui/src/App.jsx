@@ -2,7 +2,7 @@
 // ╔══════════════════════════════════════════════════════════╗
 // ║ ── VERSION ──  (grep: APP_VERSION for build increment)   ║
 // ╚══════════════════════════════════════════════════════════╝
-const APP_VERSION = '0.1.27';
+const APP_VERSION = '0.1.29';
 
 // ╔══════════════════════════════════════════════════════════╗
 // ║ ── SETTINGS ──                                           ║
@@ -1099,8 +1099,12 @@ function App() {
   const [testingNotes, setTestingNotes] = useState('');
   const [reviewNotes, setReviewNotes] = useState('');
   const [releaseNotes, setReleaseNotes] = useState('');
-  const [stageInputs, setStageInputs] = useState({});
-  const [stageArtifacts, setStageArtifacts] = useState({});
+  const [stageInputs, setStageInputs] = useState(() => ({
+    'business-idea': artifactToText(createBusinessIdeaArtifact('', locale, 1)),
+  }));
+  const [stageArtifacts, setStageArtifacts] = useState(() => ({
+    'business-idea': createBusinessIdeaArtifact('', locale, 1),
+  }));
   const [stageAnalysis, setStageAnalysis] = useState({});
   const [stageWorking, setStageWorking] = useState(null);
   const [releaseDeployed, setReleaseDeployed] = useState(false);
@@ -1828,6 +1832,7 @@ function App() {
                   key={text}
                   type="button"
                   className="btn btn-secondary btn-compact context-action"
+                  aria-pressed={stepInput === artifactToText(createBusinessIdeaArtifact('', locale, useCaseIndex))}
                   onClick={() => {
                     const artifact = createBusinessIdeaArtifact(text, locale, useCaseIndex);
                     setInputForStep(step.id, artifactToText(artifact));
@@ -1922,7 +1927,10 @@ function App() {
           <ArtifactPreview
             artifact={displayedArtifact}
             emptyText={inputPlaceholder}
-            onChange={(artifact) => setArtifactForStep(step.id, artifact)}
+            onChange={(artifact) => {
+              setArtifactForStep(step.id, artifact);
+              setInputForStep(step.id, artifactHasContent(artifact) ? artifactToText(artifact) : '');
+            }}
             validationPulse={validationPulse?.stageId === step.id ? validationPulse.token : 0}
           />
 

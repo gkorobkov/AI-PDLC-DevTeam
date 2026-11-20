@@ -2106,6 +2106,13 @@ textarea.artifact-editor.validation-pulse {
   background: color-mix(in srgb, var(--accent2) 8%, transparent);
 }
 
+.use-case-group .btn[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent2) 55%, var(--border));
+  color: var(--accent2);
+  background: color-mix(in srgb, var(--accent2) 12%, var(--surface));
+  box-shadow: inset 0 1px 3px var(--shadow), 0 0 8px color-mix(in srgb, var(--accent2) 10%, transparent);
+}
+
 .btn-transition {
   position: relative;
   border-color: color-mix(in srgb, var(--muted) 36%, var(--border));
