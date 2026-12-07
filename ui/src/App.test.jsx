@@ -246,6 +246,31 @@ describe('App', () => {
     expect(backward).toBe(forward);
   });
 
+  it('highlights the focused visible agent and its navigation without moving the carousel', () => {
+    render(<App />);
+    const left = document.querySelector('.stage-slide.stage-current');
+    const right = document.querySelector('.stage-slide.stage-next');
+    const train = document.querySelector('.stage-train');
+    const tabs = document.querySelectorAll('.nav-top .nav-item');
+    const position = train.style.getPropertyValue('--stage-index');
+    fireEvent.focus(right.querySelector('textarea'));
+    expect(right.classList.contains('active')).toBe(true);
+    expect(left.classList.contains('active')).toBe(false);
+    expect(tabs[1].getAttribute('aria-current')).toBe('step');
+    expect(tabs[0].getAttribute('aria-current')).toBeNull();
+    expect(train.style.getPropertyValue('--stage-index')).toBe(position);
+    fireEvent.pointerDown(left.querySelector('.stage-agent-strip'));
+    expect(left.classList.contains('active')).toBe(true);
+    expect(right.classList.contains('active')).toBe(false);
+    expect(tabs[0].getAttribute('aria-current')).toBe('step');
+    expect(train.style.getPropertyValue('--stage-index')).toBe(position);
+    fireEvent.focus(right.querySelector('.flow-generate'));
+    expect(tabs[1].getAttribute('aria-current')).toBe('step');
+    fireEvent.click(tabs[2]);
+    expect(tabs[2].getAttribute('aria-current')).toBe('step');
+    expect(train.style.getPropertyValue('--stage-index')).toBe('2');
+  });
+
   it('keeps adjacent tab navigation on the original one-stage curve', () => {
     render(<App />);
     fireEvent.click(document.querySelectorAll('.nav-top .nav-item')[1]);
@@ -637,6 +662,8 @@ describe('App', () => {
     expect(document.querySelector('.stage-slide.stage-current').getAttribute('aria-label')).toBeNull();
     expect(document.querySelector('.stage-slide.stage-current section').getAttribute('aria-label')).toBe('Testing');
     expect(document.querySelector('.stage-slide.stage-next section').getAttribute('aria-label')).toBe('Release');
+    expect(document.querySelector('.stage-slide.stage-next').classList.contains('active')).toBe(true);
+    expect(document.querySelector('.stage-slide.stage-current').classList.contains('active')).toBe(false);
   });
 
   it('keeps empty Release Deploy actionable and explains what is missing', () => {

@@ -1082,6 +1082,7 @@ function ArtifactPreview({ artifact, emptyText, onChange, validationPulse }) {
 
 function App() {
   const [activeTab, setActiveTab] = useState('business-idea');
+  const [focusedStage, setFocusedStage] = useState(null);
   const [stageMotion, setStageMotion] = useState(STAGE_MOTION);
   const [linearTimingSupported] = useState(() => supportsLinearTimingFunction());
   const [apiStatus, setApiStatus] = useState('checking');
@@ -1139,6 +1140,8 @@ function App() {
   const displayedStepIndex = !isNarrowScreen && activeStepIndex === workflowSteps.length - 1
     ? workflowSteps.length - 2
     : activeStepIndex;
+  const visibleStageIds = workflowSteps.slice(displayedStepIndex, displayedStepIndex + (isNarrowScreen ? 1 : 2)).map((step) => step.id);
+  const highlightedStage = visibleStageIds.includes(focusedStage) ? focusedStage : activeTab;
   const activeStep = workflowSteps[activeStepIndex] || workflowSteps[0];
   const nextStep = workflowSteps[activeStepIndex + 1] || null;
   const activeInput = stageInputs[activeStep?.id] || '';
@@ -1286,7 +1289,7 @@ function App() {
   useEffect(() => {
     const activeNavigationItem = document.querySelector('.nav-top .nav-item[aria-current="step"]');
     activeNavigationItem?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-  }, [activeTab]);
+  }, [highlightedStage]);
 
   const statusText = apiStatus === 'ok' ? t.apiConnected : apiStatus === 'error' ? t.apiError : t.checking;
   const transitionToStage = (stepId) => {
@@ -1303,6 +1306,7 @@ function App() {
     // gets gentle 0.15-card edges even when it crosses several stages.
     setStageMotion(createStageMotion(DEFAULT_STAGE_MOTION, distance));
     activeTabRef.current = stepId;
+    setFocusedStage(null);
     setActiveTab(stepId);
   };
   const handleRequirementAnalysisStart = () => {
@@ -1805,7 +1809,7 @@ function App() {
           deploying: 'Deploying…',
           deployed: 'Deployed',
         };
-    const statusText = index === activeStepIndex
+    const statusText = step.id === highlightedStage
       ? actionText.active
       : canMoveToThisStep ? actionText.ready : actionText.waiting;
     const contextButtonText = locale === 'ru' ? 'Контекст' : 'Context';
@@ -2026,7 +2030,7 @@ function App() {
       </header>
 
       <Navigation
-        activeTab={aiRunsOpen ? null : activeTab}
+        activeTab={aiRunsOpen ? null : highlightedStage}
         setActiveTab={handleTabSelect}
         labels={t.tabs}
         variant="top"
@@ -2130,9 +2134,12 @@ function App() {
           >
             {workflowSteps.map((step, index) => (
               <div
-                className={`stage-slide ${index === displayedStepIndex ? 'active stage-current' : ''} ${index === displayedStepIndex + 1 ? 'stage-next' : ''}`}
+                className={`stage-slide ${step.id === highlightedStage ? 'active' : ''} ${index === displayedStepIndex ? 'stage-current' : ''} ${index === displayedStepIndex + 1 ? 'stage-next' : ''}`}
                 key={step.id}
-                aria-hidden={index < displayedStepIndex || index > displayedStepIndex + (isNarrowScreen ? 0 : 1)}
+                aria-hidden={!visibleStageIds.includes(step.id)}
+                inert={!visibleStageIds.includes(step.id) ? '' : undefined}
+                onFocusCapture={() => { if (visibleStageIds.includes(step.id)) setFocusedStage(step.id); }}
+                onPointerDownCapture={() => { if (visibleStageIds.includes(step.id)) setFocusedStage(step.id); }}
               >
                 {renderStagePanel(step, index)}
               </div>
