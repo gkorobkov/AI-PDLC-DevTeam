@@ -12,7 +12,7 @@ async function request(path, options = {}) {
   return data;
 }
 
-export default function PlatformWorkspace({ locale, initialPrompt = '' }) {
+export default function PlatformWorkspace({ locale, initialPrompt = '', hidden = false }) {
   const ru = locale === 'ru';
   const [scenario, setScenario] = useState('workflow');
   const [prompt, setPrompt] = useState(initialPrompt);
@@ -81,8 +81,7 @@ export default function PlatformWorkspace({ locale, initialPrompt = '' }) {
   };
 
   return (
-    <details className="platform-workspace stage-card">
-      <summary>{ru ? 'Серверные AI-сценарии и история запусков' : 'Backend AI scenarios and run history'}</summary>
+    <section id="ai-runs-workspace" className="platform-workspace stage-card" aria-label="AI Runs" hidden={hidden}>
       <div className="platform-workspace-body">
         <form onSubmit={start} className="platform-form">
           <label>{ru ? 'Сценарий' : 'Scenario'}
@@ -123,6 +122,6 @@ export default function PlatformWorkspace({ locale, initialPrompt = '' }) {
           <button className="btn btn-secondary" type="button" onClick={() => selectRun(item.run_id)}>{item.created_at} · {item.kind} · {item.mode.toUpperCase()} · {item.status}</button>
         </li>)}</ul></section>}
       </div>
-    </details>
+    </section>
   );
 }

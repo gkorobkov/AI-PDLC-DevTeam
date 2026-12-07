@@ -1087,6 +1087,7 @@ function App() {
   const [apiStatus, setApiStatus] = useState('checking');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [metricsOpen, setMetricsOpen] = useState(false);
+  const [aiRunsOpen, setAiRunsOpen] = useState(false);
   const [locale, setLocale] = useState(() => readStoredValue('ai-pdlc-locale', 'en', ['en', 'ru']));
   const [theme, setTheme] = useState(() => readStoredValue('ai-pdlc-theme', 'dark', ['light', 'dark']));
   const [mobileFontScale, setMobileFontScale] = useState(readStoredMobileFontScale);
@@ -1320,6 +1321,7 @@ function App() {
     transitionToStage('requirements');
   };
   const handleTabSelect = (stepId) => {
+    setAiRunsOpen(false);
     transitionToStage(stepId);
     setMetricsOpen(false);
     setExpandedArtifact(false);
@@ -1988,7 +1990,7 @@ function App() {
         </button>
 
         <div className="app-brand-copy">
-          <h1><EmojiIcon icon={APP_ICONS.app} /> AI PDLC Development Team</h1>
+          <h1><EmojiIcon icon={APP_ICONS.app} /> AI PDLC Platform</h1>
           <p>
             <span>v{APP_VERSION}</span>
           </p>
@@ -2024,14 +2026,22 @@ function App() {
       </header>
 
       <Navigation
-        activeTab={activeTab}
+        activeTab={aiRunsOpen ? null : activeTab}
         setActiveTab={handleTabSelect}
         labels={t.tabs}
         variant="top"
         steps={workflowSteps}
         metricsLabel={t.tabs.metrics}
         metricsOpen={metricsOpen}
-        onToggleMetrics={() => setMetricsOpen((value) => !value)}
+        onToggleMetrics={() => {
+          setAiRunsOpen(false);
+          setMetricsOpen((value) => !value);
+        }}
+        aiRunsOpen={aiRunsOpen}
+        onToggleAiRuns={() => {
+          setMetricsOpen(false);
+          setAiRunsOpen((value) => !value);
+        }}
       />
 
       <div
@@ -2106,6 +2116,7 @@ function App() {
       <main className="app-content">
         <div
           className="stage-carousel"
+          hidden={aiRunsOpen}
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
         >
@@ -2128,7 +2139,7 @@ function App() {
             ))}
           </div>
         </div>
-        <PlatformWorkspace locale={locale} initialPrompt={stageInputs['business-idea'] || ''} />
+        <PlatformWorkspace locale={locale} initialPrompt={stageInputs['business-idea'] || ''} hidden={!aiRunsOpen} />
       </main>
 
       <div

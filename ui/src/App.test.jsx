@@ -138,7 +138,7 @@ describe('App', () => {
 
   it('renders the app header', async () => {
     render(<App />);
-    const header = await screen.findByText('AI PDLC Development Team');
+    const header = await screen.findByText('AI PDLC Platform');
     expect(header).toBeTruthy();
   });
 
@@ -478,6 +478,30 @@ describe('App', () => {
 
     expect(metricsButton.getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByLabelText('Metrics').className).toContain('open');
+  });
+
+  it('opens AI Runs directly after Metrics and preserves its form when switching stages', async () => {
+    render(<App />);
+    await screen.findByText('API online');
+    const metrics = screen.getByRole('button', { name: 'Metrics' });
+    const runs = screen.getByRole('button', { name: 'AI Runs' });
+    const workspace = document.getElementById('ai-runs-workspace');
+    expect(metrics.nextElementSibling).toBe(runs);
+    expect(workspace.hidden).toBe(true);
+    fireEvent.click(metrics);
+    fireEvent.click(runs);
+    expect(metrics.getAttribute('aria-pressed')).toBe('false');
+    expect(runs.getAttribute('aria-pressed')).toBe('true');
+    expect(workspace.hidden).toBe(false);
+    expect(document.querySelector('.stage-carousel').hidden).toBe(true);
+    fireEvent.change(screen.getByLabelText('Business idea or question'), { target: { value: 'Retained draft' } });
+    fireEvent.click(document.querySelector('.nav-top .nav-item'));
+    expect(workspace.hidden).toBe(true);
+    expect(document.querySelector('.stage-carousel').hidden).toBe(false);
+    fireEvent.click(runs);
+    expect(screen.getByLabelText('Business idea or question').value).toBe('Retained draft');
+    fireEvent.click(runs);
+    expect(workspace.hidden).toBe(true);
   });
 
   it('moves carousel by exactly one panel from any visible next or back button', async () => {

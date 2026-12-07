@@ -10,6 +10,7 @@ export const APP_ICONS = Object.freeze({
   incidentSupportAgent: '🚨',
   knowledgeBase: '📚',
   metricsDashboard: '📊',
+  aiRuns: '▶️',
   guardrails: '🛡️',
 });
 

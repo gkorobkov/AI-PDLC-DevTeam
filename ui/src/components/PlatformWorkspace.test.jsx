@@ -16,7 +16,6 @@ describe('persistent backend scenarios', () => {
       return json({ run_id: 'run-1', status: 'completed', mode: 'mock', current_step: 'code-review' });
     });
     render(<PlatformWorkspace locale="en" />);
-    fireEvent.click(screen.getByText('Backend AI scenarios and run history'));
     const start = screen.getByRole('button', { name: 'Start scenario' });
     expect(start.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Business idea or question'), { target: { value: 'Hello endpoint' } });
@@ -32,7 +31,6 @@ describe('persistent backend scenarios', () => {
   it.each([['tools', '/api/tools/query'], ['knowledge', '/api/knowledge/ask']])('routes %s requests and displays backend errors', async (scenario, endpoint) => {
     global.fetch = vi.fn(() => json({ detail: 'Runtime unavailable' }, false));
     render(<PlatformWorkspace locale="en" />);
-    fireEvent.click(screen.getByText('Backend AI scenarios and run history'));
     fireEvent.change(screen.getByLabelText('Scenario'), { target: { value: scenario } });
     fireEvent.change(screen.getByLabelText('Business idea or question'), { target: { value: 'Question' } });
     fireEvent.click(screen.getByRole('checkbox'));
@@ -48,7 +46,6 @@ describe('persistent backend scenarios', () => {
       return json({ run_id: 'saved', mode: 'real', status: 'completed' });
     });
     render(<PlatformWorkspace locale="en" />);
-    fireEvent.click(screen.getByText('Backend AI scenarios and run history'));
     fireEvent.click(screen.getByRole('button', { name: 'Refresh history' }));
     fireEvent.click(await screen.findByRole('button', { name: /today/ }));
     await waitFor(() => expect(screen.getByText('Policy answer')).toBeTruthy());

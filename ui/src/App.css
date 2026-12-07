@@ -258,13 +258,9 @@ input:focus-visible {
 }
 
 .platform-workspace {
-  margin-top: 16px;
   min-width: 0;
 }
-
-.platform-workspace summary { cursor: pointer; font-weight: 650; }
 .platform-workspace-body, .platform-form { display: grid; gap: 14px; min-width: 0; }
-.platform-workspace-body { padding-top: 14px; }
 .platform-form label { display: grid; gap: 6px; }
 .platform-form select, .platform-form textarea { width: 100%; min-width: 0; }
 .platform-form .platform-approval { display: flex; align-items: flex-start; }
@@ -671,7 +667,7 @@ input:focus-visible {
   position: relative;
   z-index: 58;
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(128px, 0.72fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr)) repeat(2, minmax(104px, 0.72fr));
   gap: 6px;
   align-items: center;
   padding: 5px 8px;
@@ -781,12 +777,14 @@ input:focus-visible {
   line-height: 1.1;
 }
 
-.nav-metrics {
+.nav-metrics,
+.nav-ai-runs {
   border-color: color-mix(in srgb, var(--accent2) 32%, var(--border));
   background: color-mix(in srgb, var(--accent2) 8%, transparent);
 }
 
-.nav-metrics.active {
+.nav-metrics.active,
+.nav-ai-runs.active {
   border-color: var(--accent2);
   background: color-mix(in srgb, var(--accent2) 14%, var(--surface));
   color: var(--accent2);
@@ -821,9 +819,9 @@ input:focus-visible {
 }
 
 .app-content > .stage-carousel { flex: 1 1 0; min-height: 0; }
-.app-content > .platform-workspace { display: block; flex: 0 0 auto; }
-.app-content > .platform-workspace[open] { flex: 1 1 0; overflow-y: auto; }
-.app-content:has(> .platform-workspace[open]) > .stage-carousel { display: none; }
+.app-content > .platform-workspace { display: block; flex: 1 1 0; overflow-y: auto; }
+.app-content > .platform-workspace[hidden],
+.app-content > .stage-carousel[hidden] { display: none; }
 
 .workflow-slider {
   width: 100%;
@@ -2645,7 +2643,7 @@ textarea.artifact-editor.validation-pulse {
 
   .nav-top {
     overflow-x: auto;
-    grid-template-columns: repeat(7, max-content) max-content;
+    grid-template-columns: repeat(9, max-content);
     scrollbar-width: none;
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;

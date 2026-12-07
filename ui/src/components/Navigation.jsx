@@ -11,6 +11,8 @@ function Navigation({
   metricsLabel,
   metricsOpen = false,
   onToggleMetrics,
+  aiRunsOpen = false,
+  onToggleAiRuns,
 }) {
   const tabs = steps || [
     { id: 'business-idea', label: labels.businessIdea },
@@ -53,6 +55,18 @@ function Navigation({
           <span className="nav-step-copy">
             <span>{metricsLabel}</span>
           </span>
+        </button>
+      )}
+      {onToggleAiRuns && (
+        <button
+          type="button"
+          className={`nav-item nav-ai-runs ${aiRunsOpen ? 'active' : ''}`}
+          onClick={onToggleAiRuns}
+          aria-pressed={aiRunsOpen}
+          aria-controls="ai-runs-workspace"
+        >
+          <EmojiIcon icon={APP_ICONS.aiRuns} />
+          <span className="nav-step-copy"><span>AI Runs</span></span>
         </button>
       )}
     </nav>
